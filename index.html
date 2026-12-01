@@ -1,0 +1,2903 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>周界出入口防冲撞柱布局与间距设计决策工具</title>
+<style>
+  :root {
+    --bg: #f0f4f8;
+    --surface: #ffffff;
+    --surface-alt: #f7f9fc;
+    --navy: #0b2545;
+    --navy-mid: #13315c;
+    --primary: #005ea2;
+    --primary-hover: #1a4480;
+    --primary-soft: #eff6fb;
+    --accent: #0284c7;
+    --border: #cbd5e1;
+    --border-light: #e2e8f0;
+    --text: #1b1b1b;
+    --text-muted: #475569;
+    --text-light: #64748b;
+    --pass: #15803d;
+    --pass-bg: #ecfdf5;
+    --pass-border: #86efac;
+    --warn: #b45309;
+    --warn-bg: #fffbeb;
+    --warn-border: #fcd34d;
+    --fail: #b91c1c;
+    --fail-bg: #fef2f2;
+    --fail-border: #fca5a5;
+    --radius: 8px;
+    --shadow: 0 2px 8px rgba(11, 37, 69, 0.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+    font-size: 14px;
+  }
+
+  /* CISA-style Federal Navy Header */
+  .topbar {
+    background: var(--navy);
+    color: #fff;
+    padding: 12px 24px;
+    border-bottom: 3px solid var(--primary);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+  }
+  .topbar-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 6px;
+    background: var(--primary);
+    border: 1px solid rgba(255,255,255,0.28);
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+  .topbar h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+  }
+  .topbar-sub {
+    font-size: 12px;
+    color: #cbd5e1;
+  }
+  .topbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .topbar select, .topbar button {
+    font-size: 13px;
+    border-radius: 5px;
+    padding: 7px 11px;
+    border: 1px solid rgba(255,255,255,0.22);
+    background: var(--navy-mid);
+    color: #f8fafc;
+    cursor: pointer;
+    font-weight: 500;
+  }
+  .topbar select:hover, .topbar button:hover {
+    background: #1d4ed8;
+    border-color: rgba(255,255,255,0.4);
+  }
+  .topbar button.btn-help {
+    background: #0f4c81;
+  }
+
+  /* Step Tabs Bar (CISA tab style) */
+  .tabs-bar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+  }
+  .tabs-inner {
+    max-width: 1280px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .step-tab {
+    background: transparent;
+    border: none;
+    border-bottom: 3px solid transparent;
+    padding: 12px 10px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-muted);
+  }
+  .step-tab:hover:not(.locked) {
+    background: var(--surface-alt);
+    color: var(--navy);
+  }
+  .step-tab.active {
+    border-bottom-color: var(--primary);
+    background: var(--primary-soft);
+    color: var(--primary-hover);
+    font-weight: 700;
+  }
+  .step-tab.done {
+    color: var(--pass);
+  }
+  .step-tab.locked {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .tab-badge {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #e2e8f0;
+    color: var(--navy);
+    font-size: 11px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .step-tab.active .tab-badge {
+    background: var(--primary);
+    color: #fff;
+  }
+  .step-tab.done .tab-badge {
+    background: var(--pass);
+    color: #fff;
+  }
+  .tab-label {
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Main Workspace Container */
+  .container {
+    max-width: 1280px;
+    margin: 20px auto 48px;
+    padding: 0 20px;
+  }
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 350px;
+    gap: 20px;
+    align-items: start;
+  }
+  .workspace.full-width {
+    grid-template-columns: 1fr;
+  }
+
+  /* Cards & Question Groups */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px 24px;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
+  }
+  .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    border-bottom: 2px solid var(--border-light);
+    padding-bottom: 12px;
+    margin-bottom: 18px;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .card-desc {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  .q-group {
+    border: 1px solid var(--border-light);
+    background: var(--surface-alt);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 16px;
+  }
+  .q-group-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--navy);
+    margin: 0 0 12px;
+    padding-left: 10px;
+    border-left: 4px solid var(--primary);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .section-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--navy);
+    margin: 18px 0 10px;
+    padding-left: 10px;
+    border-left: 4px solid var(--primary);
+  }
+
+  /* Max 2-col clean grid */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 20px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .field.full {
+    grid-column: 1 / -1;
+  }
+  .field label.field-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--navy);
+  }
+  .req { color: var(--fail); margin-left: 2px; }
+  .hint { font-size: 12px; color: var(--text-light); }
+
+  /* Inline unit input group */
+  .input-unit {
+    display: flex;
+    align-items: stretch;
+  }
+  .input-unit input {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    border-right: none;
+  }
+  .unit-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 10px;
+    background: #e2e8f0;
+    border: 1px solid var(--border);
+    border-top-right-radius: 6px;
+    border-bottom-right-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--navy);
+    white-space: nowrap;
+  }
+
+  input[type="number"], input[type="text"], select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 14px;
+    background: #fff;
+    color: var(--text);
+  }
+  input:focus, select:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(0, 94, 162, 0.14);
+  }
+  input:disabled, select:disabled {
+    background: #e2e8f0;
+    color: #64748b;
+    cursor: not-allowed;
+  }
+
+  /* Segmented / Choice Chips */
+  .choice-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .choice-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    cursor: pointer;
+    font-size: 13px;
+    user-select: none;
+    transition: all 0.12s ease;
+  }
+  .choice-chip:hover:not(.disabled) {
+    border-color: var(--primary);
+  }
+  .choice-chip:has(input:checked) {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+    color: var(--primary-hover);
+    font-weight: 600;
+  }
+  .choice-chip.disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    text-decoration: line-through;
+  }
+
+  /* Intuitive Horizontal Facility Sorter */
+  .sorter-track {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .track-anchor {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: #e2e8f0;
+    color: var(--navy);
+    white-space: nowrap;
+  }
+  .track-anchor.in { background: #dcfce7; color: #166534; }
+  .order-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1.5px solid #0284c7;
+    background: #f0f9ff;
+    color: #0369a1;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: grab;
+  }
+  .order-card.is-bollard {
+    border-color: #dc2626;
+    background: #fef2f2;
+    color: #b91c1c;
+  }
+  .order-card.is-gate {
+    border-color: #0f766e;
+    background: #f0fdfa;
+    color: #0f766e;
+  }
+  .order-card.drag-over {
+    outline: 2px dashed var(--primary);
+    outline-offset: 2px;
+  }
+  .order-btn {
+    border: 1px solid rgba(0,0,0,0.12);
+    background: #fff;
+    color: var(--navy);
+    border-radius: 4px;
+    padding: 2px 6px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .order-btn:hover { background: #e2e8f0; }
+  .order-arrow { color: var(--text-light); font-weight: 800; }
+  .preset-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    align-items: center;
+  }
+  .preset-btn {
+    font-size: 12px;
+    padding: 4px 9px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--navy);
+    cursor: pointer;
+  }
+  .preset-btn:hover {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+  }
+
+  /* Right Sticky Live Dashboard */
+  .sidebar {
+    position: sticky;
+    top: 80px;
+  }
+  .side-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+  .side-title {
+    margin: 0 0 12px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--navy);
+    border-bottom: 2px solid var(--primary);
+    padding-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .side-block {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-light);
+  }
+  .side-block:last-child { border-bottom: none; padding-bottom: 0; }
+  .side-block-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-light);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .mini-seq {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .mini-pill {
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: #e2e8f0;
+    color: var(--navy);
+    font-weight: 600;
+  }
+  .mini-pill.bollard { background: #fee2e2; color: #b91c1c; }
+  .side-metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .side-metric {
+    background: var(--surface-alt);
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    padding: 7px 9px;
+  }
+  .side-metric .k { font-size: 11px; color: var(--text-light); }
+  .side-metric .v { font-size: 14px; font-weight: 700; color: var(--navy); }
+  .traffic-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .traffic-box {
+    flex: 1;
+    text-align: center;
+    padding: 6px 4px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .t-fail { background: var(--fail-bg); color: var(--fail); border: 1px solid var(--fail-border); }
+  .t-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-border); }
+  .t-pass { background: var(--pass-bg); color: var(--pass); border: 1px solid var(--pass-border); }
+
+  /* Alerts & Badges */
+  .alert {
+    border-radius: 7px;
+    padding: 12px 14px;
+    margin: 12px 0;
+    border: 1px solid;
+    font-size: 13px;
+  }
+  .alert-title {
+    font-weight: 700;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .alert-info { background: var(--primary-soft); border-color: #bae6fd; color: #0c4a6e; }
+  .alert-pass { background: var(--pass-bg); border-color: var(--pass-border); color: var(--pass); }
+  .alert-warn { background: var(--warn-bg); border-color: var(--warn-border); color: #92400e; }
+  .alert-fail { background: var(--fail-bg); border-color: var(--fail-border); color: var(--fail); }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .badge-pass { background: var(--pass-bg); color: var(--pass); border: 1px solid var(--pass-border); }
+  .badge-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-border); }
+  .badge-fail { background: var(--fail-bg); color: var(--fail); border: 1px solid var(--fail-border); }
+  .badge-basis {
+    background: #e2e8f0;
+    color: #334155;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-weight: 600;
+    display: inline-block;
+    margin-top: 4px;
+  }
+
+  /* KPI Grid & Tables */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin: 12px 0;
+  }
+  .kpi {
+    background: var(--surface-alt);
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    padding: 11px;
+  }
+  .kpi-label { font-size: 12px; color: var(--text-muted); }
+  .kpi-value { font-size: 19px; font-weight: 700; color: var(--navy); margin: 3px 0; }
+  .kpi-sub { font-size: 11px; color: var(--text-light); }
+
+  table.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0;
+    font-size: 13px;
+  }
+  table.data-table th, table.data-table td {
+    border: 1px solid var(--border-light);
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  table.data-table th {
+    background: var(--surface-alt);
+    font-weight: 700;
+    color: var(--navy);
+  }
+  tr.row-highlight {
+    background: #e0f2fe;
+    font-weight: 600;
+  }
+
+  /* Buttons */
+  .btn-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 20px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-light);
+    flex-wrap: wrap;
+  }
+  .btn {
+    padding: 9px 16px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--navy);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:hover { background: var(--surface-alt); }
+  .btn-primary {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-danger {
+    background: var(--fail);
+    border-color: var(--fail);
+    color: #fff;
+  }
+  .btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 5px; }
+
+  /* SVG */
+  .svg-wrap {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    overflow-x: auto;
+    padding: 10px;
+  }
+  .svg-wrap svg {
+    width: 100%;
+    min-width: 780px;
+    height: auto;
+    display: block;
+  }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(11, 37, 69, 0.58);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 18px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: #fff;
+    border-radius: 10px;
+    max-width: 960px;
+    width: 100%;
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.28);
+  }
+  .modal-header {
+    padding: 15px 20px;
+    background: var(--navy);
+    color: #fff;
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .modal-header h2 { margin: 0; font-size: 16px; }
+  .modal-body { padding: 18px 20px; overflow-y: auto; }
+  .modal-footer {
+    padding: 12px 20px;
+    border-top: 1px solid var(--border-light);
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  @media (max-width: 980px) {
+    .workspace { grid-template-columns: 1fr; }
+    .sidebar { position: static; }
+    .tabs-inner { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .tabs-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-2, .kpi-grid { grid-template-columns: 1fr; }
+  }
+  @media print {
+    body { background: #fff; font-size: 12px; }
+    .topbar, .tabs-bar, .sidebar, .no-print, .btn-bar { display: none !important; }
+    .workspace { display: block !important; }
+    .container { max-width: 100%; margin: 0; padding: 0; }
+    .card { box-shadow: none; border: 1px solid #cbd5e1; page-break-inside: avoid; }
+    .svg-wrap svg { min-width: 0; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar no-print">
+  <div class="topbar-brand">
+    <div class="brand-badge">防</div>
+    <div>
+      <h1>周界出入口防冲撞柱布局与间距设计决策工具</h1>
+      <div class="topbar-sub">依据 GA/T 1343—2016、GB/T 29315—2022、GB 50016 国内标准优先（兼容 ASTM / IWA 14-1 / PAS 68）</div>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <button id="openGuideBtn" class="btn-help" type="button">📖 使用说明</button>
+    <select id="testCaseSelect" title="加载内置工程测试用例">
+      <option value="">-- 加载测试用例（5组典型场景） --</option>
+      <option value="case1">用例1：学校校门（柱在外+栅栏道闸，浅埋）</option>
+      <option value="case2">用例2：柱线即周界线（后方伸缩门，改造固定）</option>
+      <option value="case3">用例3：三层紧贴（柱+抬杆+平开门，外侧无排队空间）</option>
+      <option value="case4">用例4：杆在前柱在后（进深充足，通行12m大客车）</option>
+      <option value="case5">用例5：高风险防爆+正对T字路口（重型货车）</option>
+    </select>
+    <button id="saveJsonBtn" type="button">💾 保存方案</button>
+    <button id="loadJsonBtn" type="button">📂 载入方案</button>
+    <input type="file" id="loadJsonInput" accept=".json,application/json" style="display:none">
+    <button id="openParamsBtn" type="button">⚙ 参数表</button>
+    <button id="resetBtn" type="button">↺ 重置</button>
+  </div>
+</header>
+
+<nav class="tabs-bar no-print">
+  <div class="tabs-inner" id="stepper"></div>
+</nav>
+
+<main class="container">
+  <div id="validationBanner"></div>
+  <div class="workspace" id="workspaceGrid">
+    <div id="stepContent"></div>
+    <aside class="sidebar no-print" id="liveSidebar"></aside>
+  </div>
+</main>
+
+<!-- 参数配置弹窗 -->
+<div class="modal-backdrop" id="paramsModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>工程计算参数表（国内标准优先 · 可编辑覆盖）</h2>
+      <button type="button" class="btn btn-sm" id="closeParamsBtn">✕ 关闭</button>
+    </div>
+    <div class="modal-body" id="paramsBody"></div>
+    <div class="modal-footer">
+      <button type="button" class="btn" id="resetParamsBtn">恢复默认国标参数</button>
+      <button type="button" class="btn btn-primary" id="saveParamsBtn">应用并立即重算</button>
+    </div>
+  </div>
+</div>
+
+<!-- 使用说明弹窗 -->
+<div class="modal-backdrop" id="guideModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>工具使用说明与标准依据（参考 CISA 车辆防冲撞自评估流程）</h2>
+      <button type="button" class="btn btn-sm" id="closeGuideBtn">✕ 关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="q-group">
+        <div class="q-group-title">一、总体工作流与设计原则</div>
+        <p>本工具按 <strong>输入条件 → 运行方式 → 柱体选型 → 识别定位 → 间距计算 → 10项校核 → 工程定稿</strong> 严格递进：</p>
+        <ul style="margin:4px 0 0 18px;padding:0">
+          <li><strong>国内标准优先</strong>：默认柱间净距上限为 <strong>0.8 m</strong>（防范电动三轮/微型代步车穿行），主评级采用 <strong>GA/T 1343—2016</strong>（A1–A3 / B1–B3），消防净宽依据 <strong>GB 50016</strong> 第 7.1.8 条（≥ 4.0 m），学校场景自动引用 <strong>GB/T 29315—2022</strong>。</li>
+          <li><strong>零悬空输入</strong>：所有输入项均直接参与运行方式判定、计算公式、校核整改或最终定稿结论。</li>
+          <li><strong>实时右侧决策看板</strong>：填写 Steps 1–6 时，右侧看板实时刷新设施序列、动能选型、间距与 10 项红绿灯状态。</li>
+          <li><strong>离线本地保存</strong>：支持导出 <code>.json</code> 方案文件离线留存与重新载入，定稿页支持导出 Markdown 与打印 PDF。</li>
+        </ul>
+      </div>
+      <div class="q-group" style="margin-bottom:0">
+        <div class="q-group-title">二、核心工程红线提醒</div>
+        <ul style="margin:4px 0 0 18px;padding:0">
+          <li>高风险或有防爆要求时，<strong>禁止选择常降模式</strong>（R3-1）。</li>
+          <li>冲入距离必须选择 <strong>P1 级（≤ 1.0 m）</strong>（R4-1）。</li>
+          <li>选择中间停车时，柱与后方设施间距不得落入 <strong>3.0–6.0 m 危险区间</strong>（R5-8）。</li>
+        </ul>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-primary" id="okGuideBtn">我知道了</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  "use strict";
+
+  // =========================================================================
+  // 1. 集中式配置对象（中国国内标准优先，所有阈值集中管理）
+  // =========================================================================
+  const DEFAULT_CONFIG = {
+    g: 9.81,
+    v0: 0,
+    mu: { dry: 0.70, wet: 0.45 },
+    threatProfiles: {
+      car: { label: "小客车", mass: 1.5, accel: 3.5, vMax: 33.3 },
+      pickup: { label: "皮卡/SUV", mass: 2.3, accel: 2.2, vMax: 30.0 },
+      medium_truck: { label: "中型货车", mass: 7.2, accel: 1.5, vMax: 25.0 },
+      heavy_truck: { label: "重型货车", mass: 15.0, accel: 1.0, vMax: 22.2 }
+    },
+    vehicleLengths: {
+      car: { label: "小客车", length: 5.0 },
+      bus: { label: "校车或大客车", length: 12.0 },
+      light_truck: { label: "轻型货车", length: 6.0 },
+      heavy_truck: { label: "中重型货车", length: 9.0 },
+      semi: { label: "半挂车", length: 18.0 },
+      fire: { label: "消防车", length: 11.0 }
+    },
+    energySafetyFactor: 1.15,
+    ratingTable: [
+      { code: "GA/T 1343 A1", energyKJ: 133, gat: "A1（1.5t @ 48km/h）", astm: "C40", iwa: "V/1500[M1]/48", pas: "V/1500/48", note: "小客车低速" },
+      { code: "GA/T 1343 A2", energyKJ: 237, gat: "A2（1.5t @ 64km/h）", astm: "C50", iwa: "V/1500[M1]/64", pas: "V/1500/64", note: "小客车中速" },
+      { code: "GA/T 1343 A3", energyKJ: 370, gat: "A3（1.5t @ 80km/h）", astm: "PU30–40", iwa: "V/1500[M1]/80", pas: "V/1500/80", note: "小客车高速/皮卡中速" },
+      { code: "GA/T 1343 B1", energyKJ: 604, gat: "B1（6.8t @ 48km/h）", astm: "M30", iwa: "V/7200[N2A]/48", pas: "V/7500/48", note: "中型货车中低速" },
+      { code: "GA/T 1343 B2", energyKJ: 1075, gat: "B2（6.8t @ 64km/h）", astm: "M40", iwa: "V/7200[N2A]/64", pas: "V/7500/64", note: "中型货车中高速" },
+      { code: "GA/T 1343 B3", energyKJ: 1679, gat: "B3（6.8t @ 80km/h）", astm: "M50", iwa: "V/7200[N2A]/80", pas: "V/7500/80", note: "中型货车高速/重货中速" },
+      { code: "超B3 / C级重货扩展", energyKJ: 3200, gat: "超B3 / C级（15t+ @ 64–80km/h）", astm: "H50", iwa: "V/18000[N3C]/64–80", pas: "V/30000/64", note: "重型货车高速/重点防爆" }
+    ],
+    bollardMaxGap: 0.8,
+    bollardDiameter: 0.219,
+    bollardHeightLow: 600,
+    bollardHeightHigh: 800,
+    pedestrianOffsetMinWidth: 0.9,
+    emergencyRaiseTime: 1.5,
+    wedgeEnergyThresholdKJ: 1679,
+    lprCarToBollardMin: 0.5,
+    lprCarToBollardMax: 1.0,
+    lprCameraDistMin: 3.0,
+    lprCameraDistMax: 6.0,
+    penetrationP1: 1.0,
+    penetrationP2: 7.0,
+    penetrationP3: 30.0,
+    debrisThrowDist: 0.5,
+    safetyMargin: 0.8,
+    postBollardDetectZone: 0.8,
+    parkingMargin: 0.8,
+    civilMinSpacing: 2.0,
+    dangerZoneMin: 3.0,
+    dangerZoneMax: 6.0,
+    passSpeed: 3.0,
+    normalRaiseTime: 3.5,
+    detectTimeId: 1.5,
+    detectTimeDec: 1.0,
+    detectTimeRise: 1.5,
+    blastScaledDistZ: 15.0,
+    avgVerifyTimeMin: 0.25,
+    avgHeadway: 7.0,
+    fireLaneMinWidth: 4.0,
+    innerRunupWarnDist: 25.0,
+    interlockClearanceExtra: 2.0
+  };
+
+  const FACILITY_LABELS = {
+    none: "无后方设施",
+    persuasion_barrier: "劝导抬杆",
+    fence_barrier: "栅栏道闸",
+    swing_gate: "普通平开门",
+    sliding_gate: "伸缩门",
+    antiram_gate: "防撞等级门"
+  };
+
+  const UNIT_LABELS = {
+    school: "学校（GB/T 29315—2022）",
+    gov: "党政机关",
+    enterprise: "企业园区",
+    key_facility: "重点要害目标",
+    prison: "监所/特殊监管",
+    other: "其他单位"
+  };
+
+  const FOCUS_LABELS = {
+    anti_ram: "防冲撞",
+    vbied: "防爆（VBIED）",
+    anti_tailgate: "防尾随",
+    crowd: "人员聚集区保护"
+  };
+
+  const RISK_LABELS = { low: "一般", medium: "较高", high: "高" };
+
+  const PRODUCT_LABELS = {
+    auto_retractable: "全自动液压/机电升降柱",
+    shallow_mount: "浅埋式自动升降柱",
+    fixed: "固定式防冲撞柱",
+    wedge_barrier: "路障机 / 楔形阻车器"
+  };
+
+  // =========================================================================
+  // 2. 初始表单状态与 5 组测试用例（已精简冗余项）
+  // =========================================================================
+  function createEmptyInput() {
+    return {
+      // Step 1
+      clearWidth: 6.0,
+      outerDepth: 12.0,
+      innerDepth: 18.0,
+      allowOuterQueue: true,
+      foundationCondition: "deep",
+      runupDistance: 45,
+      turnRadius: 15,
+      roadSurface: "dry",
+      hasFacingRoad: false,
+      existingFacilities: ["fence_barrier"],
+      orderAdjustable: true,
+      facilityOrder: ["bollard", "fence_barrier"],
+      distToBuilding: 18,
+      distToCrowdArea: 12,
+      distToGuardhouse: 5,
+      guardhousePos: "side",
+      upstreamDetectAvail: 25,
+      peakFlowRate: 2.0,
+      sideClosureSealed: true,
+      hasFireLinkage: true,
+      // Step 2
+      unitType: "enterprise",
+      protectionFocus: ["anti_ram"],
+      riskLevel: "medium",
+      passingVehicles: ["car"],
+      threatVehicle: "pickup",
+      threatMass: 2.3,
+      requireBlast: false,
+      tntEquivalent: 50,
+      // Step 3
+      normalState: "normally_up",
+      coordinationMode: "sync",
+      barrierFirstTiming: "barrier_close_first",
+      // Step 4
+      penetrationClass: "P1",
+      selectedProductType: "auto_retractable",
+      bollardClearGap: 0.8,
+      // Step 5
+      spacingMethod: "B",
+      plannedSpacingL: 2.5,
+      innerGateMaxSpeed: 48
+    };
+  }
+
+  const TEST_CASES = {
+    case1: {
+      name: "用例1：学校校门（柱在外+栅栏道闸，浅埋）",
+      data: {
+        clearWidth: 6.0, outerDepth: 4.5, innerDepth: 14.0,
+        allowOuterQueue: false, foundationCondition: "shallow",
+        runupDistance: 40, turnRadius: 12, roadSurface: "dry", hasFacingRoad: false,
+        existingFacilities: ["fence_barrier"], orderAdjustable: true,
+        facilityOrder: ["bollard", "fence_barrier"],
+        distToBuilding: 22, distToCrowdArea: 10, distToGuardhouse: 4.5, guardhousePos: "side",
+        upstreamDetectAvail: 20, peakFlowRate: 1.5, sideClosureSealed: true, hasFireLinkage: true,
+        unitType: "school", protectionFocus: ["anti_ram", "crowd"], riskLevel: "medium",
+        passingVehicles: ["car", "bus"], threatVehicle: "pickup", threatMass: 2.3,
+        requireBlast: false, tntEquivalent: 50,
+        normalState: "normally_up", coordinationMode: "sync", barrierFirstTiming: "barrier_close_first",
+        penetrationClass: "P1", selectedProductType: "shallow_mount", bollardClearGap: 0.8,
+        spacingMethod: "B", plannedSpacingL: 2.5, innerGateMaxSpeed: 48
+      }
+    },
+    case2: {
+      name: "用例2：柱线即周界线（后方伸缩门，改造固定）",
+      data: {
+        clearWidth: 7.0, outerDepth: 15.0, innerDepth: 12.0,
+        allowOuterQueue: true, foundationCondition: "deep",
+        runupDistance: 35, turnRadius: 18, roadSurface: "dry", hasFacingRoad: false,
+        existingFacilities: ["sliding_gate"], orderAdjustable: false,
+        facilityOrder: ["bollard", "sliding_gate"],
+        distToBuilding: 16, distToCrowdArea: 15, distToGuardhouse: 4.0, guardhousePos: "inner",
+        upstreamDetectAvail: 22, peakFlowRate: 1.8, sideClosureSealed: true, hasFireLinkage: true,
+        unitType: "enterprise", protectionFocus: ["anti_ram"], riskLevel: "low",
+        passingVehicles: ["car", "light_truck"], threatVehicle: "car", threatMass: 1.5,
+        requireBlast: false, tntEquivalent: 50,
+        normalState: "normally_down", coordinationMode: "sync", barrierFirstTiming: "barrier_close_first",
+        penetrationClass: "P1", selectedProductType: "auto_retractable", bollardClearGap: 0.8,
+        spacingMethod: "B", plannedSpacingL: 2.3, innerGateMaxSpeed: 48
+      }
+    },
+    case3: {
+      name: "用例3：三层紧贴（柱+抬杆+平开门，外侧无排队空间）",
+      data: {
+        clearWidth: 5.5, outerDepth: 3.5, innerDepth: 16.0,
+        allowOuterQueue: false, foundationCondition: "deep",
+        runupDistance: 50, turnRadius: 14, roadSurface: "wet", hasFacingRoad: false,
+        existingFacilities: ["persuasion_barrier", "swing_gate"], orderAdjustable: false,
+        facilityOrder: ["bollard", "persuasion_barrier", "swing_gate"],
+        distToBuilding: 20, distToCrowdArea: 14, distToGuardhouse: 3.5, guardhousePos: "side",
+        upstreamDetectAvail: 18, peakFlowRate: 1.2, sideClosureSealed: true, hasFireLinkage: true,
+        unitType: "gov", protectionFocus: ["anti_ram", "anti_tailgate"], riskLevel: "medium",
+        passingVehicles: ["car"], threatVehicle: "pickup", threatMass: 2.3,
+        requireBlast: false, tntEquivalent: 50,
+        normalState: "normally_up", coordinationMode: "sync", barrierFirstTiming: "barrier_close_first",
+        penetrationClass: "P1", selectedProductType: "auto_retractable", bollardClearGap: 0.75,
+        spacingMethod: "B", plannedSpacingL: 2.4, innerGateMaxSpeed: 48
+      }
+    },
+    case4: {
+      name: "用例4：杆在前柱在后（进深充足，通行12m大客车）",
+      data: {
+        clearWidth: 6.5, outerDepth: 14.0, innerDepth: 25.0,
+        allowOuterQueue: true, foundationCondition: "deep",
+        runupDistance: 55, turnRadius: 16, roadSurface: "dry", hasFacingRoad: false,
+        existingFacilities: ["fence_barrier"], orderAdjustable: true,
+        facilityOrder: ["fence_barrier", "bollard"],
+        distToBuilding: 22, distToCrowdArea: 18, distToGuardhouse: 6.0, guardhousePos: "side",
+        upstreamDetectAvail: 35, peakFlowRate: 2.0, sideClosureSealed: true, hasFireLinkage: true,
+        unitType: "gov", protectionFocus: ["anti_ram", "anti_tailgate"], riskLevel: "medium",
+        passingVehicles: ["car", "bus"], threatVehicle: "medium_truck", threatMass: 7.2,
+        requireBlast: false, tntEquivalent: 50,
+        normalState: "normally_up", coordinationMode: "interlock", barrierFirstTiming: "barrier_close_first",
+        penetrationClass: "P1", selectedProductType: "auto_retractable", bollardClearGap: 0.8,
+        spacingMethod: "A", plannedSpacingL: 13.6, innerGateMaxSpeed: 48
+      }
+    },
+    case5: {
+      name: "用例5：高风险+防爆+正对T字路口（重型货车）",
+      data: {
+        clearWidth: 6.0, outerDepth: 16.0, innerDepth: 32.0,
+        allowOuterQueue: true, foundationCondition: "deep",
+        runupDistance: 120, turnRadius: 20, roadSurface: "dry", hasFacingRoad: true,
+        existingFacilities: ["antiram_gate"], orderAdjustable: true,
+        facilityOrder: ["bollard", "antiram_gate"],
+        distToBuilding: 95, distToCrowdArea: 92, distToGuardhouse: 15, guardhousePos: "side",
+        upstreamDetectAvail: 65, peakFlowRate: 1.0, sideClosureSealed: true, hasFireLinkage: true,
+        unitType: "key_facility", protectionFocus: ["anti_ram", "vbied", "anti_tailgate"], riskLevel: "high",
+        passingVehicles: ["car", "heavy_truck"], threatVehicle: "heavy_truck", threatMass: 15.0,
+        requireBlast: true, tntEquivalent: 200,
+        normalState: "normally_up", coordinationMode: "interlock", barrierFirstTiming: "barrier_close_first",
+        penetrationClass: "P1", selectedProductType: "auto_retractable", bollardClearGap: 0.75,
+        spacingMethod: "A", plannedSpacingL: 11.0, innerGateMaxSpeed: 48
+      }
+    }
+  };
+
+  function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+  const state = {
+    currentStep: 1,
+    maxReachedStep: 1,
+    config: deepClone(DEFAULT_CONFIG),
+    input: createEmptyInput(),
+    dragSrcIdx: null
+  };
+
+  // =========================================================================
+  // 3. 工程计算与规则引擎（全参数读取自 cfg，零悬空字段）
+  // =========================================================================
+  function getFacilityRelation(input) {
+    const order = input.facilityOrder && input.facilityOrder.length ? input.facilityOrder : ["bollard"];
+    const bollardIdx = order.indexOf("bollard");
+    const rearFacilities = order.slice(bollardIdx + 1).filter(f => f !== "none");
+    const frontFacilities = order.slice(0, Math.max(0, bollardIdx)).filter(f => f !== "none");
+    const hasBarrierFront = frontFacilities.some(f => f === "persuasion_barrier" || f === "fence_barrier");
+    const hasRear = rearFacilities.length > 0;
+    const hasAntiramGateRear = rearFacilities.includes("antiram_gate");
+    return {
+      order, bollardIdx, frontFacilities, rearFacilities,
+      hasBarrierFront, hasRear, hasAntiramGateRear,
+      isPerimeterLine: !hasRear && frontFacilities.length === 0
+    };
+  }
+
+  function getMaxVehicleLength(input, cfg) {
+    const list = input.passingVehicles && input.passingVehicles.length ? input.passingVehicles : ["car"];
+    let maxLen = 0, maxName = "小客车";
+    list.forEach(k => {
+      const item = cfg.vehicleLengths[k];
+      if (item && item.length > maxLen) { maxLen = item.length; maxName = item.label; }
+    });
+    return { maxLen, maxName };
+  }
+
+  function getSpecialRequirements(input, cfg) {
+    const items = [];
+    if (input.unitType === "school") {
+      items.push({
+        tag: "校园安防专项",
+        text: `依据 GB/T 29315—2022，校门口必须设置硬质防冲撞设施；柱间净距严格 ≤ ${cfg.bollardMaxGap} m（防电动三轮车穿行），并在侧边设置 ≥ ${cfg.pedestrianOffsetMinWidth} m 错位无障碍人行口；家长接送/等候区须与机动车道硬质物理隔离。`,
+        basis: "GB/T 29315—2022"
+      });
+    }
+    if (input.unitType === "key_facility" || input.unitType === "prison") {
+      items.push({
+        tag: "重点要害/监所专项",
+        text: "采用高安全等级双门互锁控制，配备双路供电/UPS 及断电机械保持升起锁止，严控单车放行与防尾随管理。",
+        basis: "要害单位周界防冲撞要求"
+      });
+    }
+    if (input.protectionFocus.includes("anti_tailgate")) {
+      items.push({
+        tag: "防尾随专项",
+        text: "必须加装防尾随毫米波雷达/光幕检测器，执行“一车一落杆/一车一升柱”，柱后检测到车尾通过后 1 s 内自动升柱。",
+        basis: "防护重点：防尾随"
+      });
+    }
+    if (input.protectionFocus.includes("crowd")) {
+      items.push({
+        tag: "人员聚集区专项",
+        text: `人员聚集/等候区必须置于柱线冲入及碎片抛撒范围（P + ${cfg.debrisThrowDist} m）之外，且外侧增设人车硬质隔离护栏。`,
+        basis: "防护重点：人员聚集区保护"
+      });
+    }
+    items.push({
+      tag: "顺序调整策略",
+      text: input.orderAdjustable
+        ? "本项目为新建/顺序可调项目：如存在窗口期或核验冲突，优先通过调整“柱-杆-门”相对位置从根源消除风险。"
+        : "本项目为改造/顺序固定项目：现行设施顺序不可调换，须通过同步联控、压缩窗口期、上游减速及内移核验线来闭环整改。",
+      basis: input.orderAdjustable ? "新建可调顺序" : "改造固定顺序"
+    });
+    return items;
+  }
+
+  function evaluateOperationMode(input, cfg) {
+    const rel = getFacilityRelation(input);
+    const isHighOrBlast = input.riskLevel === "high" || input.requireBlast || input.protectionFocus.includes("vbied");
+    const forbidNormallyDown = isHighOrBlast;
+    const recommendedState = "normally_up";
+    const stateReasons = [];
+
+    if (isHighOrBlast) {
+      stateReasons.push({ text: "高风险等级或含防爆（VBIED）重点，必须采用常升模式并禁止常降。", basis: "规则 R3-1" });
+    } else if (input.riskLevel === "medium") {
+      stateReasons.push({ text: "较高风险建议采用常升模式，提供常态物理阻断。", basis: "规则 R3-1" });
+    } else {
+      stateReasons.push({ text: "一般风险可选常升（防冲撞更可靠）或常降（依赖上游探测）。", basis: "规则 R3-4" });
+    }
+
+    const vehInfo = getMaxVehicleLength(input, cfg);
+    const estL2 = cfg.postBollardDetectZone + vehInfo.maxLen + cfg.parkingMargin;
+    const needNoOuterQueue = !input.allowOuterQueue || input.outerDepth < cfg.lprCameraDistMin + 2.0;
+
+    let recommendedCoord = "sync";
+    const coordReasons = [];
+    if (!rel.hasRear && !rel.hasBarrierFront) {
+      recommendedCoord = "none";
+      coordReasons.push({ text: "未设置前后联动道闸/大门，柱线即周界控制线。", basis: "规则 R3-5" });
+    } else if (rel.hasBarrierFront) {
+      recommendedCoord = "interlock";
+      coordReasons.push({ text: "抬杆在柱外侧，建议采用“抬杆落下再降柱”的双门互锁方式。", basis: "规则 R5-9" });
+    } else if (needNoOuterQueue) {
+      recommendedCoord = "sync";
+      coordReasons.push({ text: "外侧不允许排队或红线外进深不足，推荐同步动作，柱与后方设施紧贴不让车辆在中间停车。", basis: "规则 R3-2" });
+    } else if (input.innerDepth >= estL2 + cfg.interlockClearanceExtra && (input.riskLevel === "medium" || input.riskLevel === "high")) {
+      recommendedCoord = "interlock";
+      coordReasons.push({ text: `内部进深（${input.innerDepth} m）可容纳最长车（L2≈${estL2.toFixed(1)} m）且风险较高以上，推荐双门互锁。`, basis: "规则 R3-3" });
+    } else {
+      recommendedCoord = "sync";
+      coordReasons.push({ text: "采用同步动作可压缩间距并避免车辆滞留危险区间。", basis: "规则 R3-2 / 取法 B" });
+    }
+
+    return {
+      forbidNormallyDown,
+      contradictionNormallyDown: forbidNormallyDown && input.normalState === "normally_down",
+      normallyDownAlert: input.normalState === "normally_down",
+      recommendedState,
+      stateReasons,
+      recommendedCoord,
+      coordReasons,
+      rel
+    };
+  }
+
+  function calculateBollardSelection(input, cfg) {
+    const profile = cfg.threatProfiles[input.threatVehicle] || cfg.threatProfiles.pickup;
+    const mass = Number(input.threatMass) > 0 ? Number(input.threatMass) : profile.mass;
+    const a = profile.accel;
+    const vMax = profile.vMax;
+    const mu = cfg.mu[input.roadSurface] || cfg.mu.dry;
+    const S = Math.max(0, Number(input.runupDistance) || 0);
+    const R = Math.max(0.1, Number(input.turnRadius) || 10);
+
+    const vRunup = Math.sqrt(Math.pow(cfg.v0, 2) + 2 * a * S);
+    const vTurn = input.hasFacingRoad ? Infinity : Math.sqrt(mu * cfg.g * R);
+    const vDesign = Math.min(vRunup, vTurn, vMax);
+    const vKmh = vDesign * 3.6;
+
+    let speedLimiter = "最高车速上限 v_max";
+    if (vDesign === vRunup && vRunup <= vTurn && vRunup <= vMax) speedLimiter = "直线助跑距离 S";
+    else if (!input.hasFacingRoad && vDesign === vTurn && vTurn <= vRunup && vTurn <= vMax) speedLimiter = "进场转弯半径 R 侧滑限速";
+
+    const energyKJ = 0.5 * mass * vDesign * vDesign;
+    const targetEnergyKJ = energyKJ * cfg.energySafetyFactor;
+
+    let matchedRating = cfg.ratingTable[cfg.ratingTable.length - 1];
+    for (let i = 0; i < cfg.ratingTable.length; i++) {
+      if (cfg.ratingTable[i].energyKJ >= targetEnergyKJ) { matchedRating = cfg.ratingTable[i]; break; }
+    }
+
+    const isShallow = input.foundationCondition === "shallow";
+    let recommendedProduct = "auto_retractable";
+    const productReasons = [];
+    if (isShallow) {
+      recommendedProduct = "shallow_mount";
+      productReasons.push({ text: "地下管线密集/仅限浅埋基础，推荐浅埋式自动升降柱。", basis: "规则 R4-2" });
+    } else if (energyKJ >= cfg.wedgeEnergyThresholdKJ && (input.riskLevel === "high" || input.requireBlast)) {
+      recommendedProduct = "auto_retractable";
+      productReasons.push({ text: `冲击能量达 ${energyKJ.toFixed(0)} kJ，推荐 GA/T 1343 高等级自动升降柱，并可选路障机/楔形阻车器。`, basis: "规则 R4-4" });
+    } else {
+      recommendedProduct = "auto_retractable";
+      productReasons.push({ text: "推荐全自动液压/机电防冲撞升降柱。", basis: "Step 4 选型" });
+    }
+
+    const clearGap = Number(input.bollardClearGap) || cfg.bollardMaxGap;
+    const bollardCount = Math.max(1, Math.ceil((input.clearWidth - clearGap) / (cfg.bollardDiameter + clearGap)));
+    const recommendedHeightMm = input.riskLevel === "low" ? cfg.bollardHeightLow : cfg.bollardHeightHigh;
+    const diameterMm = Math.round(cfg.bollardDiameter * 1000);
+
+    const normallyUpSpecs = input.normalState === "normally_up" ? [
+      `柱体规格参考：Φ${diameterMm} mm 钢管，地上有效阻挡高度 ≥ ${recommendedHeightMm} mm（GA/T 1343—2016）`,
+      `高频启闭寿命：≥ 100 万次级（百万次级高频工况）`,
+      `紧急快速升起时间：≤ ${cfg.emergencyRaiseTime} s（GA/T 1343 应急响应要求）`,
+      `断电保护：断电自动保持升起锁止状态，配 UPS 应急电源`,
+      `多重防砸车：地感线圈 + 红外光幕/毫米波雷达多重检测`,
+      `环境防护：自动排水泵、低温防冻及重防腐涂层`
+    ] : [
+      `柱体规格参考：Φ${diameterMm} mm 钢管，地上有效阻挡高度 ≥ ${recommendedHeightMm} mm`,
+      `常降应急能力：紧急快速升起 ≤ ${cfg.emergencyRaiseTime} s，配多重防砸车与排水防冻防腐`
+    ];
+
+    return {
+      profile, mass, a, vMax, mu, S, R,
+      vRunup, vTurn, vDesign, vKmh, speedLimiter,
+      energyKJ, targetEnergyKJ, matchedRating,
+      recommendedProduct, productReasons,
+      clearGap, bollardCount, recommendedHeightMm, diameterMm,
+      penetrationWarning: input.penetrationClass !== "P1",
+      shallowWarning: isShallow || input.selectedProductType === "shallow_mount",
+      normallyUpSpecs
+    };
+  }
+
+  function calculateLprAndSpacing(input, cfg, bollardRes) {
+    const rel = getFacilityRelation(input);
+    const veh = getMaxVehicleLength(input, cfg);
+
+    let lprLocation = "", lprRuleBasis = "";
+    const lprRequirements = [];
+
+    if (input.normalState === "normally_down") {
+      lprLocation = rel.hasRear || rel.hasBarrierFront ? "抬杆/道闸外侧核验处" : "柱外侧核验区";
+      lprRuleBasis = "规则 R5-4";
+      lprRequirements.push("常降模式下必须校核等候核验车辆的前悬/车身不得压在升降柱上方。");
+    } else if (input.coordinationMode === "sync" && rel.hasRear) {
+      lprLocation = "所有拦截设施最外侧";
+      lprRuleBasis = "规则 R5-3";
+      lprRequirements.push("一次识别同时驱动升降柱和后方道闸/大门动作；");
+      lprRequirements.push("任一设备故障时升降柱保持升起（故障安全原则）；加装防尾随检测。");
+    } else if (rel.hasBarrierFront) {
+      lprLocation = "外侧抬杆处";
+      lprRuleBasis = "规则 R5-2";
+      lprRequirements.push("车头停于抬杆前核验；在柱后另设车辆检测器，确认车辆完全越过柱后才升柱。");
+    } else {
+      lprLocation = "防冲撞柱外侧";
+      lprRuleBasis = "规则 R5-1";
+      lprRequirements.push(`车头离柱 ≥ ${cfg.lprCarToBollardMin}–${cfg.lprCarToBollardMax} m；相机按有效识别距离（${cfg.lprCameraDistMin}–${cfg.lprCameraDistMax} m）向外布置。`);
+    }
+    lprRequirements.push("识别点外侧排队空间严禁占用市政道路及人行道（规则 R5-5）。");
+    lprRequirements.push("柱前后须装专用车辆检测器（地感线圈、雷达），严禁由车牌识别替代（规则 R5-5）。");
+
+    const pVal = input.penetrationClass === "P1" ? cfg.penetrationP1 : (input.penetrationClass === "P2" ? cfg.penetrationP2 : cfg.penetrationP3);
+    const L1 = pVal + cfg.debrisThrowDist + cfg.safetyMargin;
+    const L2 = cfg.postBollardDetectZone + veh.maxLen + cfg.parkingMargin;
+    const L3 = cfg.civilMinSpacing;
+
+    let recommendedMethod = "B";
+    if (!rel.hasRear && !rel.hasBarrierFront) recommendedMethod = "perimeter";
+    else if (input.coordinationMode === "interlock") recommendedMethod = "A";
+
+    const activeMethod = input.spacingMethod || recommendedMethod;
+    let recommendedL = L3, controllingItem = "L3（土建构造）";
+    if (activeMethod === "perimeter" || (!rel.hasRear && !rel.hasBarrierFront)) {
+      recommendedL = L3;
+      controllingItem = "L3（柱线即周界线，仅按土建构造与周界衔接控制）";
+    } else if (activeMethod === "A") {
+      recommendedL = Math.max(L1, L2, L3);
+      if (recommendedL === L2) controllingItem = `L2（联锁容纳最长车 ${veh.maxName} ${veh.maxLen}m）`;
+      else if (recommendedL === L1) controllingItem = "L1（拦阻冲入与碎片安全距离）";
+      else controllingItem = "L3（土建构造最小间距）";
+    } else {
+      recommendedL = Math.max(L1, L3);
+      controllingItem = L1 >= L3 ? "L1（拦阻冲入与碎片安全距离）" : "L3（土建构造最小间距）";
+    }
+
+    const effectiveL = (rel.hasRear || rel.hasBarrierFront) ? (Number(input.plannedSpacingL) > 0 ? Number(input.plannedSpacingL) : recommendedL) : 0;
+    const wantsMiddleStop = (input.coordinationMode === "interlock" || activeMethod === "A") && (rel.hasRear || rel.hasBarrierFront);
+    const inDangerZone = wantsMiddleStop && effectiveL >= cfg.dangerZoneMin && effectiveL <= cfg.dangerZoneMax;
+
+    let windowTimeSec = null;
+    if (rel.hasBarrierFront && input.barrierFirstTiming === "bollard_drop_first") {
+      windowTimeSec = (effectiveL + veh.maxLen) / cfg.passSpeed + cfg.normalRaiseTime;
+    }
+
+    let lMaxAntiramGate = null;
+    if (rel.hasAntiramGateRear) {
+      const gateSpeedMs = (Number(input.innerGateMaxSpeed) || 48) / 3.6;
+      lMaxAntiramGate = (gateSpeedMs * gateSpeedMs) / (2 * bollardRes.a);
+    }
+
+    return {
+      rel, veh, lprLocation, lprRuleBasis, lprRequirements,
+      pVal, L1, L2, L3, recommendedMethod, activeMethod, recommendedL, effectiveL, controllingItem,
+      wantsMiddleStop, inDangerZone, windowTimeSec, lMaxAntiramGate
+    };
+  }
+
+  function runChecks(input, cfg, opRes, bollardRes, spacingRes) {
+    const checks = [];
+    const rel = spacingRes.rel;
+    const canSwapOrder = input.orderAdjustable;
+
+    // C1
+    let c1Status = "pass", c1Detail = `最长通行车辆（${spacingRes.veh.maxName}，${spacingRes.veh.maxLen} m）在各可能停车位均不压柱体。`, c1Advice = "保持柱前后检测线圈/雷达完整覆盖。";
+    if (rel.hasBarrierFront && spacingRes.effectiveL + 1e-6 < spacingRes.L2) {
+      c1Status = "fail";
+      c1Detail = `抬杆在柱前时，当前柱杆间距 L=${spacingRes.effectiveL.toFixed(2)} m < L2=${spacingRes.L2.toFixed(2)} m，${spacingRes.veh.maxName}停在杆前核验或过杆时车尾将压在柱上方。`;
+      c1Advice = canSwapOrder
+        ? `新建项目顺序可调：可加大间距至 ≥ ${spacingRes.L2.toFixed(1)} m（取法 A），或将顺序调整为“柱在外、杆在后”并采用同步动作。`
+        : `改造项目顺序固定：请保持现有“杆前柱后”位置不变，将柱杆间距扩至 ≥ ${spacingRes.L2.toFixed(1)} m，或将核验识别点外移以确保过杆不压柱。`;
+    } else if (input.normalState === "normally_down" && input.outerDepth < cfg.lprCarToBollardMax + 1.0 && !rel.hasBarrierFront) {
+      c1Status = "warn";
+      c1Detail = `常降模式下外侧进深仅 ${input.outerDepth} m，等候识别车辆前悬可能压住柱顶。`;
+      c1Advice = "将停车标线明确设于柱外侧 ≥ 1.0 m，或改用常升模式。";
+    } else if (spacingRes.wantsMiddleStop && spacingRes.effectiveL + 1e-6 < spacingRes.L2) {
+      c1Status = "fail";
+      c1Detail = `选择中间停车，但拟定间距 L=${spacingRes.effectiveL.toFixed(2)} m < L2=${spacingRes.L2.toFixed(2)} m，车辆无法完整停入。`;
+      c1Advice = `将 L 增至 ${spacingRes.L2.toFixed(1)} m 或改为同步动作（取法 B）。`;
+    }
+    checks.push({ id: "C1", title: "1. 最长车辆停车不压柱", status: c1Status, detail: c1Detail, advice: c1Advice, basis: "校核 C1 / R5-4", backStep: 5 });
+
+    // C2
+    let c2Status = "pass", c2Detail = spacingRes.wantsMiddleStop ? `拟定间距 L=${spacingRes.effectiveL.toFixed(2)} m，未落入 ${cfg.dangerZoneMin}–${cfg.dangerZoneMax} m 危险区间。` : "采用同步动作（中间不停车）或无后方设施，无危险区间风险。", c2Advice = "无需调整。";
+    if (spacingRes.inDangerZone) {
+      c2Status = "fail";
+      c2Detail = `中间停车且拟定间距 L=${spacingRes.effectiveL.toFixed(2)} m 落入 ${cfg.dangerZoneMin}–${cfg.dangerZoneMax} m 危险区间。`;
+      c2Advice = `两条出路：① 加大至取法 A 的 L2=${spacingRes.L2.toFixed(1)} m；② 改为取法 B（同步动作不停车，L=${Math.max(spacingRes.L1, spacingRes.L3).toFixed(1)} m）。`;
+    }
+    checks.push({ id: "C2", title: "2. 危险区间（3–6 m）核查", status: c2Status, detail: c2Detail, advice: c2Advice, basis: "校核 C2 / R5-8", backStep: 5 });
+
+    // C3
+    let c3Status = "pass", c3Detail = "满足双门互锁隔离或单线闭环要求。", c3Advice = "确保电控互锁无旁路漏洞。";
+    if (rel.hasBarrierFront && input.barrierFirstTiming === "bollard_drop_first") {
+      c3Status = "warn";
+      c3Detail = `杆在前柱在后且选择“先降柱再抬杆”，存在同时开启窗口期 T_win ≈ ${spacingRes.windowTimeSec.toFixed(1)} s。`;
+      c3Advice = canSwapOrder
+        ? "建议改用“抬杆落下再降柱”双门互锁，或调换顺序为“柱在外、杆在后”同步联控。"
+        : "改造项目顺序固定：必须改用“抬杆落下再降柱”双门互锁，并加装防尾随雷达压缩窗口期。";
+    } else if (!rel.hasRear && !rel.hasBarrierFront) {
+      c3Status = "pass";
+      c3Detail = "柱线即周界线，依靠快速升起与防尾随检测实现单车闭环。";
+      c3Advice = `配合防尾随检测与快速升起（≤ ${cfg.emergencyRaiseTime} s）。`;
+    } else if (input.coordinationMode === "sync") {
+      c3Status = "pass";
+      c3Detail = "同步动作模式下，一次核验联动且配防尾随与单机故障保持升起联锁。";
+      c3Advice = "调试确认过车后自动升柱延时 ≤ 1.0 s。";
+    }
+    checks.push({ id: "C3", title: "3. 降柱期隔离与窗口期控制", status: c3Status, detail: c3Detail, advice: c3Advice, basis: "校核 C3 / R5-9", backStep: 3 });
+
+    // C4
+    const totalDetectTime = cfg.detectTimeId + cfg.detectTimeDec + cfg.detectTimeRise;
+    const dReq = bollardRes.vDesign * totalDetectTime;
+    const dAvail = Number(input.upstreamDetectAvail) || 0;
+    let c4Status = "pass", c4Detail = `上游可用探测距离 ${dAvail.toFixed(1)} m ≥ 所需 D_req = ${dReq.toFixed(1)} m（总响应 ${totalDetectTime.toFixed(1)} s）。`, c4Advice = "保持上游探测视野无遮挡。";
+    if (dAvail < dReq) {
+      c4Status = input.normalState === "normally_down" ? "fail" : "warn";
+      c4Detail = `上游可用探测距离 ${dAvail.toFixed(1)} m < 所需 D_req = ${dReq.toFixed(1)} m（${input.normalState === "normally_down" ? "常降模式下无法在撞击前升起！" : "应急拦截提前预警裕度偏紧"}）。`;
+      c4Advice = input.normalState === "normally_down"
+        ? "高危缺陷：立即切换为“常升模式”；并实行“一车一放”及上游设 S 弯/错位隔离墩减速。"
+        : "建议实行“一车一放”管理并在上游增设 S 弯或错位减速隔离墩。";
+    }
+    checks.push({ id: "C4", title: "4. 上游探测距离校核", status: c4Status, detail: c4Detail, advice: c4Advice, basis: "校核 C4：D ≥ v×t_total", backStep: 3 });
+
+    // C5
+    let c5Status = "pass", c5Detail = "无防爆（VBIED）要求，此项免校核。", c5Advice = "如后续升级防爆，须重新校核 R_req。", rReq = 0;
+    if (input.requireBlast) {
+      const W = Math.max(0.1, Number(input.tntEquivalent) || 0);
+      rReq = cfg.blastScaledDistZ * Math.cbrt(W);
+      const minTargetDist = Math.min(Number(input.distToBuilding), Number(input.distToCrowdArea), Number(input.distToGuardhouse));
+      if (minTargetDist < rReq) {
+        c5Status = "fail";
+        c5Detail = `TNT=${W} kg（Z=${cfg.blastScaledDistZ}）对应防爆距离 R_req=${rReq.toFixed(1)} m，而最近目标（建筑 ${input.distToBuilding}m / 人群 ${input.distToCrowdArea}m / 岗亭 ${input.distToGuardhouse}m）仅 ${minTargetDist.toFixed(1)} m。`;
+        c5Advice = "外移柱子拦阻线、建筑/岗亭外立面抗爆加固，并将岗亭侧置后移至安全距离外。";
+      } else {
+        c5Status = "pass";
+        c5Detail = `防爆安全距离 R_req=${rReq.toFixed(1)} m，最近目标距柱 ${minTargetDist.toFixed(1)} m ≥ R_req，满足要求。`;
+        c5Advice = "严禁在防爆控制红线内聚集人员。";
+      }
+    }
+    checks.push({ id: "C5", title: "5. 防爆安全距离校核", status: c5Status, detail: c5Detail, advice: c5Advice, basis: "校核 C5：R_req = Z×W^(1/3)", backStep: 1, rReq });
+
+    // C6
+    let c6Status = "pass", c6Detail = `柱间净距 ${bollardRes.clearGap.toFixed(2)} m ≤ 国内标准 ${cfg.bollardMaxGap} m，两端无缝衔接；侧边须配 ≥ ${cfg.pedestrianOffsetMinWidth} m 错位人行口。`, c6Advice = "验收时实测最大净间隙，确保电动三轮/微型车无法穿行。";
+    if (bollardRes.clearGap > cfg.bollardMaxGap || !input.sideClosureSealed) {
+      c6Status = "fail";
+      const errs = [];
+      if (bollardRes.clearGap > cfg.bollardMaxGap) errs.push(`柱间净距 ${bollardRes.clearGap.toFixed(2)} m > 国内标准上限 ${cfg.bollardMaxGap} m`);
+      if (!input.sideClosureSealed) errs.push("两端未与固定柱或墙体无缝衔接");
+      c6Detail = errs.join("；") + "。";
+      c6Advice = `收窄柱间净距至 ≤ ${cfg.bollardMaxGap} m（兼顾错位 ≥ ${cfg.pedestrianOffsetMinWidth} m 无障碍人行道），两端补齐固定柱或防撞墙体。`;
+    }
+    checks.push({ id: "C6", title: "6. 柱间净距（≤0.8m）与封堵", status: c6Status, detail: c6Detail, advice: c6Advice, basis: "校核 C6 / 国内净距标准", backStep: 4 });
+
+    // C7
+    const lQueue = (Number(input.peakFlowRate) || 0) * cfg.avgVerifyTimeMin * cfg.avgHeadway;
+    let c7Status = "pass", c7Detail = `高峰排队长度 L_queue = ${lQueue.toFixed(1)} m ≤ 外侧红线内可用进深 ${input.outerDepth} m，不占用市政道路及人行道。`, c7Advice = "维持高峰快速核验疏导。";
+    if (!input.allowOuterQueue && lQueue > input.outerDepth) {
+      c7Status = "warn";
+      c7Detail = `外侧不允许排队，红线外进深 ${input.outerDepth} m 小于高峰排队需求 ${lQueue.toFixed(1)} m，高峰可能外溢至市政道路及人行道。`;
+      c7Advice = canSwapOrder
+        ? "建议采用同步动作缩短核验时间、增设上游预识别，或将拦阻/识别线内移以腾出排队缓冲。"
+        : "改造顺序固定：采用同步动作缩短单车核验耗时、增设上游远距离预识别或双通道分流。";
+    } else if (lQueue > input.outerDepth) {
+      c7Status = "fail";
+      c7Detail = `场外排队长度 L_queue = ${lQueue.toFixed(1)} m > 外侧可用进深 ${input.outerDepth} m，将溢出占用市政道路及人行道。`;
+      c7Advice = canSwapOrder
+        ? "改用同步动作缩短核验耗时、内移识别/柱线位置或增设预识别分流。"
+        : "改造顺序固定：改用同步动作缩短核验耗时、启用ETC/远距离预识别或错峰管控。";
+    }
+    checks.push({ id: "C7", title: "7. 排队不占用市政道路/人行道", status: c7Status, detail: c7Detail, advice: c7Advice, basis: "校核 C7：Q×t×d", backStep: 1, lQueue });
+
+    // C8
+    let c8Status = "pass", c8Detail = `出入口净宽 ${input.clearWidth} m ≥ ${cfg.fireLaneMinWidth} m（GB 50016 第7.1.8条），具备消防联动一键降柱方案。`, c8Advice = "门卫室及消控室均设独立硬线一键降柱按钮。";
+    if (input.clearWidth < cfg.fireLaneMinWidth || !input.hasFireLinkage) {
+      c8Status = "fail";
+      const errs = [];
+      if (input.clearWidth < cfg.fireLaneMinWidth) errs.push(`净宽 ${input.clearWidth} m < GB 50016 消防最低要求 ${cfg.fireLaneMinWidth} m`);
+      if (!input.hasFireLinkage) errs.push("未明确消防联动一键降柱方案");
+      c8Detail = errs.join("；") + "。";
+      c8Advice = `扩宽净宽至 ≥ ${cfg.fireLaneMinWidth} m，并补全消防联动应急降柱设计。`;
+    }
+    checks.push({ id: "C8", title: "8. 消防净宽（GB 50016）与联动", status: c8Status, detail: c8Detail, advice: c8Advice, basis: "校核 C8 / GB 50016 §7.1.8", backStep: 1 });
+
+    // C9
+    const hazardRadius = spacingRes.pVal + cfg.debrisThrowDist;
+    let c9Status = "pass", c9Detail = `岗亭（距柱 ${input.distToGuardhouse} m）与人群区（距柱 ${input.distToCrowdArea} m）均在冲入+碎片危险区（${hazardRadius.toFixed(1)} m）外。`, c9Advice = "严禁人员在柱线正后方通道轴线长期滞留。";
+    if (input.distToGuardhouse < hazardRadius || input.distToCrowdArea < hazardRadius) {
+      c9Status = "fail";
+      c9Detail = `岗亭（${input.distToGuardhouse} m）或人员聚集区（${input.distToCrowdArea} m）处于冲入+碎片危险区（${hazardRadius.toFixed(1)} m）内部！`;
+      c9Advice = `将岗亭侧置并后移至 > ${hazardRadius.toFixed(1)} m，将人群等候区外移至防撞隔离区外。`;
+    } else if (input.guardhousePos === "outer") {
+      c9Status = "warn";
+      c9Detail = "岗亭位于周界柱线外侧（非保护侧），直接暴露于来车路径，建议改为侧置或内侧布置。";
+      c9Advice = "建议在 Step 1 将岗亭调整为“侧置”或“内侧”，或四周增设固定防撞柱包络。";
+    }
+    checks.push({ id: "C9", title: "9. 岗亭与人群区安全避让", status: c9Status, detail: c9Detail, advice: c9Advice, basis: "校核 C9：P + 碎片距", backStep: 1 });
+
+    // C10
+    let c10Status = "pass", c10Detail = `柱至建筑距离 ${input.distToBuilding} m < 长助跑预警阈值 ${cfg.innerRunupWarnDist} m，内部二次加速风险可控。`, c10Advice = "保持内部道路限速标识与减速带设置。";
+    if (spacingRes.lMaxAntiramGate !== null && spacingRes.effectiveL > spacingRes.lMaxAntiramGate) {
+      c10Status = "fail";
+      c10Detail = `后方为防撞等级门（额定 ${input.innerGateMaxSpeed} km/h），但缓冲区间距 L=${spacingRes.effectiveL.toFixed(1)} m > 限速上限 L_max=${spacingRes.lMaxAntiramGate.toFixed(1)} m！`;
+      c10Advice = `缩小柱与防撞门间距至 ≤ ${spacingRes.lMaxAntiramGate.toFixed(1)} m 或采用同步紧贴布局（取法 B）。`;
+    } else if (input.distToBuilding >= cfg.innerRunupWarnDist) {
+      c10Status = "warn";
+      c10Detail = `柱至建筑距离达 ${input.distToBuilding} m（≥ ${cfg.innerRunupWarnDist} m），内部具备长直线二次助跑条件。`;
+      c10Advice = "建议在建筑入口广场前增设第二层固定防冲撞柱/防撞花箱，或设错位减速岛。";
+    }
+    checks.push({ id: "C10", title: "10. 内部纵深二次助跑校核", status: c10Status, detail: c10Detail, advice: c10Advice, basis: "校核 C10 / R5-12", backStep: 1 });
+
+    // CISA 风险优先级排序：fail -> warn -> pass
+    const rank = { fail: 0, warn: 1, pass: 2 };
+    const sortedChecks = [...checks].sort((a, b) => rank[a.status] - rank[b.status]);
+
+    const failCount = checks.filter(c => c.status === "fail").length;
+    const warnCount = checks.filter(c => c.status === "warn").length;
+    const passCount = checks.filter(c => c.status === "pass").length;
+
+    return {
+      checks, sortedChecks, failCount, warnCount, passCount,
+      dReq, rReq, lQueue, hazardRadius,
+      allPassed: failCount === 0 && !opRes.contradictionNormallyDown && !bollardRes.penetrationWarning
+    };
+  }
+
+  function computeAll(input, cfg) {
+    const opRes = evaluateOperationMode(input, cfg);
+    const bollardRes = calculateBollardSelection(input, cfg);
+    const spacingRes = calculateLprAndSpacing(input, cfg, bollardRes);
+    const checkRes = runChecks(input, cfg, opRes, bollardRes, spacingRes);
+    const specialReqs = getSpecialRequirements(input, cfg);
+    return { opRes, bollardRes, spacingRes, checkRes, specialReqs };
+  }
+
+  // =========================================================================
+  // 4. 设施顺序同步与表单校验
+  // =========================================================================
+  function syncFacilityOrder(input) {
+    const selected = input.existingFacilities.filter(f => f !== "none");
+    const validSet = new Set(["bollard", ...selected]);
+    let order = (input.facilityOrder || []).filter(item => validSet.has(item));
+    if (!order.includes("bollard")) order.unshift("bollard");
+    selected.forEach(item => { if (!order.includes(item)) order.push(item); });
+    input.facilityOrder = order;
+  }
+
+  function formatOrderNames(order) {
+    return order.map(k => k === "bollard" ? "防冲撞柱" : (FACILITY_LABELS[k] || k)).join(" → ");
+  }
+
+  function validateStep(step, input) {
+    const errors = [], warnings = [];
+    if (step === 1) {
+      if (!(Number(input.clearWidth) > 0)) errors.push("请填写大于 0 的出入口净宽。");
+      if (input.outerDepth === "" || Number(input.outerDepth) < 0 || isNaN(Number(input.outerDepth))) errors.push("请填写周界线外红线内可用进深（≥0）。");
+      if (input.innerDepth === "" || Number(input.innerDepth) < 0 || isNaN(Number(input.innerDepth))) errors.push("请填写周界线内可用进深（≥0）。");
+      if (input.runupDistance === "" || Number(input.runupDistance) < 0 || isNaN(Number(input.runupDistance))) errors.push("请填写场外直线助跑距离 S（≥0）。");
+      if (!input.hasFacingRoad && !(Number(input.turnRadius) > 0)) errors.push("无正对道路时，请填写大于 0 的进场转弯半径 R。");
+      if (!input.existingFacilities || input.existingFacilities.length === 0) errors.push("请选择已有设施（若无请选“无后方设施”）。");
+      if (input.distToBuilding === "" || Number(input.distToBuilding) < 0) errors.push("请填写柱子到建筑的距离。");
+      if (input.distToCrowdArea === "" || Number(input.distToCrowdArea) < 0) errors.push("请填写柱子到人员聚集区的距离。");
+      if (input.distToGuardhouse === "" || Number(input.distToGuardhouse) < 0) errors.push("请填写柱子到岗亭的距离。");
+    } else if (step === 2) {
+      if (!input.protectionFocus || input.protectionFocus.length === 0) errors.push("请至少选择一项防护重点。");
+      if (!input.passingVehicles || input.passingVehicles.length === 0) errors.push("请至少选择一种通行车型。");
+      if (!(Number(input.threatMass) > 0)) errors.push("请填写大于 0 的威胁车辆质量（t）。");
+      if (input.requireBlast && !(Number(input.tntEquivalent) > 0)) errors.push("已勾选防爆要求，请填写大于 0 的威胁 TNT 当量 W（kg）。");
+    } else if (step === 3) {
+      const op = evaluateOperationMode(input, state.config);
+      if (op.contradictionNormallyDown) errors.push("规则拦截（R3-1）：高风险或含防爆要求时禁止选择“常降”运行，请改选“常升”。");
+    } else if (step === 4) {
+      if (!(Number(input.bollardClearGap) > 0)) errors.push("请填写大于 0 的计划柱间净距。");
+    } else if (step === 5) {
+      const rel = getFacilityRelation(input);
+      if ((rel.hasRear || rel.hasBarrierFront) && !(Number(input.plannedSpacingL) > 0)) errors.push("存在前后设施时，请填写拟定间距 L。");
+      if (rel.hasAntiramGateRear && !(Number(input.innerGateMaxSpeed) > 0)) errors.push("后方为防撞等级门时，请填写内门额定抗撞速度。");
+    }
+    return { errors, warnings };
+  }
+
+  // =========================================================================
+  // 5. SVG 出入口平面示意图生成器（移除冗余人行道条带，突出红线与错位人行口）
+  // =========================================================================
+  function buildSvgDiagram(input, cfg, calc) {
+    const { bollardRes, spacingRes, checkRes } = calc;
+    const rel = spacingRes.rel;
+    const W = 940, H = 410;
+    const laneTop = 135, laneBottom = 265, laneMid = 200;
+    const laneH = laneBottom - laneTop;
+
+    const xRoadEnd = 155;
+    const xFirstFacility = 365;
+    const facCoords = {};
+    if (rel.order.length === 1) facCoords[0] = xFirstFacility;
+    else if (rel.order.length === 2) { facCoords[0] = xFirstFacility; facCoords[1] = 545; }
+    else { facCoords[0] = xFirstFacility; facCoords[1] = 505; facCoords[2] = 635; }
+
+    const bollardX = facCoords[rel.bollardIdx] || xFirstFacility;
+    const xBuilding = 785;
+
+    let lprStopX = bollardX - 75, lprCamX = bollardX - 115;
+    if (rel.hasBarrierFront) {
+      const bIdx = rel.order.findIndex(f => f === "persuasion_barrier" || f === "fence_barrier");
+      const bx = facCoords[bIdx >= 0 ? bIdx : 0];
+      lprStopX = bx - 55; lprCamX = bx - 95;
+    } else if (input.coordinationMode === "sync" && rel.order.length > 1) {
+      lprStopX = facCoords[0] - 65; lprCamX = facCoords[0] - 105;
+    }
+
+    let guardX = bollardX - 20, guardY = 52;
+    if (input.guardhousePos === "outer") { guardX = xRoadEnd + 35; guardY = 66; }
+    else if (input.guardhousePos === "inner") { guardX = Math.max(bollardX + 85, 650); guardY = 66; }
+
+    function drawDim(x1, x2, y, label, color) {
+      const c = color || "#1e293b";
+      const mid = (x1 + x2) / 2;
+      const bw = Math.min(190, Math.max(85, label.length * 8.2));
+      return `
+        <line x1="${x1}" y1="${y-10}" x2="${x1}" y2="${y+6}" stroke="${c}" stroke-width="1" stroke-dasharray="3,2"/>
+        <line x1="${x2}" y1="${y-10}" x2="${x2}" y2="${y+6}" stroke="${c}" stroke-width="1" stroke-dasharray="3,2"/>
+        <line x1="${x1+3}" y1="${y}" x2="${x2-3}" y2="${y}" stroke="${c}" stroke-width="1.5" marker-start="url(#arrowL)" marker-end="url(#arrowR)"/>
+        <rect x="${mid - bw/2}" y="${y - 10}" width="${bw}" height="18" rx="3" fill="#ffffff" stroke="${c}" stroke-width="0.6"/>
+        <text x="${mid}" y="${y + 3}" text-anchor="middle" font-size="11" font-weight="700" fill="${c}">${label}</text>
+      `;
+    }
+
+    function drawFacility(type, x) {
+      if (type === "bollard") {
+        let dots = "";
+        const count = Math.min(7, Math.max(3, bollardRes.bollardCount));
+        const step = (laneH - 28) / (count - 1 || 1);
+        for (let i = 0; i < count; i++) {
+          const cy = laneTop + 14 + i * step;
+          dots += `<circle cx="${x}" cy="${cy}" r="6.5" fill="${input.normalState === 'normally_up' ? '#dc2626' : '#f59e0b'}" stroke="#7f1d1d" stroke-width="1.5"/>`;
+        }
+        dots += `<rect x="${x-6}" y="${laneTop-16}" width="12" height="16" fill="#334155"/>`;
+        dots += `<rect x="${x-6}" y="${laneBottom}" width="12" height="16" fill="#334155"/>`;
+        dots += `<text x="${x}" y="${laneTop-22}" text-anchor="middle" font-size="11" font-weight="700" fill="#dc2626">防冲撞柱(${bollardRes.bollardCount}根)</text>`;
+        dots += `<text x="${x}" y="${laneBottom+28}" text-anchor="middle" font-size="10" fill="#475569">净距≤${bollardRes.clearGap}m</text>`;
+        return dots;
+      }
+      if (type === "persuasion_barrier" || type === "fence_barrier") {
+        const lbl = FACILITY_LABELS[type];
+        return `
+          <rect x="${x-8}" y="${laneTop-14}" width="16" height="14" rx="2" fill="#005ea2"/>
+          <line x1="${x}" y1="${laneTop}" x2="${x}" y2="${laneBottom}" stroke="#005ea2" stroke-width="4" stroke-dasharray="${type === 'fence_barrier' ? '8,4' : 'none'}"/>
+          <text x="${x}" y="${laneTop-22}" text-anchor="middle" font-size="11" font-weight="700" fill="#005ea2">${lbl}</text>
+        `;
+      }
+      const isAntiram = type === "antiram_gate";
+      const color = isAntiram ? "#7c3aed" : "#0f766e";
+      const lbl = FACILITY_LABELS[type] || "大门";
+      return `
+        <line x1="${x}" y1="${laneTop}" x2="${x}" y2="${laneBottom}" stroke="${color}" stroke-width="6"/>
+        <rect x="${x-7}" y="${laneTop-12}" width="14" height="12" fill="${color}"/>
+        <rect x="${x-7}" y="${laneBottom}" width="14" height="12" fill="${color}"/>
+        <text x="${x}" y="${laneTop-22}" text-anchor="middle" font-size="11" font-weight="700" fill="${color}">${lbl}</text>
+      `;
+    }
+
+    let facilitiesSvg = "";
+    rel.order.forEach((f, idx) => { facilitiesSvg += drawFacility(f, facCoords[idx]); });
+
+    let dimsSvg = "";
+    dimsSvg += drawDim(lprStopX, bollardX, 300, `识别→柱 ${input.normalState === 'normally_up' && !rel.hasBarrierFront ? '车头≥'+cfg.lprCarToBollardMin+'-'+cfg.lprCarToBollardMax+'m' : '按杆前核验'}`, "#005ea2");
+    if (rel.order.length >= 2) {
+      const nextIdx = rel.bollardIdx === 0 ? 1 : (rel.bollardIdx - 1);
+      const xA = Math.min(facCoords[rel.bollardIdx], facCoords[nextIdx]);
+      const xB = Math.max(facCoords[rel.bollardIdx], facCoords[nextIdx]);
+      dimsSvg += drawDim(xA, xB, 338, `柱-设施间距 L=${spacingRes.effectiveL.toFixed(1)}m (${spacingRes.activeMethod === 'A' ? '取法A' : '取法B'})`, spacingRes.inDangerZone ? "#dc2626" : "#15803d");
+    } else {
+      dimsSvg += drawDim(bollardX, xBuilding, 338, `内部纵深=${input.innerDepth}m / 至建筑=${input.distToBuilding}m`, "#334155");
+    }
+    dimsSvg += drawDim(xRoadEnd, bollardX, 376, `红线外进深=${input.outerDepth}m (助跑S=${input.runupDistance}m)`, "#475569");
+    dimsSvg += drawDim(bollardX, xBuilding, 376, `柱→建筑=${input.distToBuilding}m`, "#475569");
+
+    const widthDim = `
+      <line x1="255" y1="${laneTop}" x2="255" y2="${laneBottom}" stroke="#0b2545" stroke-width="1.3" marker-start="url(#arrowL)" marker-end="url(#arrowR)"/>
+      <rect x="218" y="${laneMid-10}" width="74" height="20" rx="3" fill="#fff" stroke="#0b2545" stroke-width="0.6"/>
+      <text x="255" y="${laneMid+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#0b2545">净宽 ${input.clearWidth}m</text>
+    `;
+
+    const blastArc = input.requireBlast ? `
+      <path d="M ${bollardX} ${laneTop-45} A 140 140 0 0 1 ${bollardX+140} ${laneMid}" fill="none" stroke="#ea580c" stroke-width="1.5" stroke-dasharray="5,4"/>
+      <text x="${bollardX+85}" y="${laneTop-25}" font-size="10" font-weight="700" fill="#c2410c">防爆距离 R_req=${checkRes.rReq.toFixed(1)}m</text>
+    ` : "";
+
+    return `
+    <svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arrowR" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#334155"/></marker>
+        <marker id="arrowL" markerWidth="7" markerHeight="7" refX="1" refY="3.5" orient="auto"><path d="M7,0 L0,3.5 L7,7 z" fill="#334155"/></marker>
+      </defs>
+      <rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>
+      <rect x="10" y="36" width="${xRoadEnd-10}" height="${H-72}" fill="#e2e8f0" rx="4"/>
+      <text x="${(10+xRoadEnd)/2}" y="58" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">市政道路 / 红线外</text>
+      ${input.hasFacingRoad ? `<text x="${(10+xRoadEnd)/2}" y="76" text-anchor="middle" font-size="11" font-weight="700" fill="#dc2626">⚠ 正对T字路口</text>` : `<text x="${(10+xRoadEnd)/2}" y="76" text-anchor="middle" font-size="10" fill="#475569">转弯半径 R=${input.turnRadius}m</text>`}
+
+      <rect x="10" y="${laneTop}" width="${xBuilding-10}" height="${laneH}" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+      <line x1="10" y1="${laneMid}" x2="${xBuilding}" y2="${laneMid}" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="10,8"/>
+
+      <line x1="${bollardX}" y1="36" x2="${bollardX}" y2="${laneTop}" stroke="#0b2545" stroke-width="3"/>
+      <line x1="${bollardX}" y1="${laneBottom}" x2="${bollardX}" y2="${H-110}" stroke="#0b2545" stroke-width="3"/>
+      <text x="${bollardX}" y="25" text-anchor="middle" font-size="11" font-weight="700" fill="#0b2545">周界防冲撞拦阻线（${input.normalState === 'normally_up' ? '常升' : '常降'} | ${bollardRes.matchedRating.code}）</text>
+
+      <!-- 错位无障碍人行口标注 -->
+      <rect x="${bollardX-16}" y="${laneBottom+4}" width="32" height="12" fill="#dcfce7" stroke="#15803d" stroke-dasharray="2,2"/>
+      <text x="${bollardX-22}" y="${laneBottom+42}" font-size="10" fill="#15803d" font-weight="600">错位人行口≥${cfg.pedestrianOffsetMinWidth}m</text>
+
+      <line x1="35" y1="${laneMid}" x2="120" y2="${laneMid}" stroke="#005ea2" stroke-width="3" marker-end="url(#arrowR)"/>
+      <text x="77" y="${laneMid-12}" text-anchor="middle" font-size="11" font-weight="700" fill="#005ea2">来车方向</text>
+
+      <line x1="${lprStopX}" y1="${laneTop+8}" x2="${lprStopX}" y2="${laneBottom-8}" stroke="#005ea2" stroke-width="2.5" stroke-dasharray="5,3"/>
+      <circle cx="${lprCamX}" cy="${laneTop-12}" r="7" fill="#005ea2"/>
+      <text x="${lprCamX}" y="${laneTop-24}" text-anchor="middle" font-size="10" font-weight="700" fill="#005ea2">LPR识别点</text>
+      <text x="${lprStopX}" y="${laneBottom+15}" text-anchor="middle" font-size="10" fill="#005ea2">停车核验线</text>
+
+      ${facilitiesSvg}
+
+      <rect x="${guardX}" y="${guardY}" width="68" height="36" rx="4" fill="#eff6fb" stroke="#005ea2" stroke-width="1.5"/>
+      <text x="${guardX+34}" y="${guardY+16}" text-anchor="middle" font-size="11" font-weight="700" fill="#0b2545">岗亭</text>
+      <text x="${guardX+34}" y="${guardY+30}" text-anchor="middle" font-size="9" fill="#1a4480">${input.guardhousePos === 'side' ? '侧置' : (input.guardhousePos === 'outer' ? '外侧' : '内侧')} (${input.distToGuardhouse}m)</text>
+
+      <rect x="${xBuilding}" y="95" width="135" height="125" rx="6" fill="#cbd5e1" stroke="#475569" stroke-width="2"/>
+      <text x="${xBuilding+67}" y="150" text-anchor="middle" font-size="12" font-weight="700" fill="#0b2545">保护建筑目标</text>
+      <text x="${xBuilding+67}" y="170" text-anchor="middle" font-size="10" fill="#334155">距柱 ${input.distToBuilding} m</text>
+
+      <rect x="${xBuilding}" y="232" width="135" height="58" rx="6" fill="#ecfdf5" stroke="#15803d" stroke-width="1.5"/>
+      <text x="${xBuilding+67}" y="256" text-anchor="middle" font-size="11" font-weight="700" fill="#15803d">人员聚集/等候区</text>
+      <text x="${xBuilding+67}" y="273" text-anchor="middle" font-size="10" fill="#166534">距柱 ${input.distToCrowdArea} m</text>
+
+      ${blastArc}
+      ${widthDim}
+      ${dimsSvg}
+    </svg>`;
+  }
+
+  // =========================================================================
+  // 6. Markdown 导出
+  // =========================================================================
+  function generateMarkdownReport(input, cfg, calc) {
+    const { opRes, bollardRes, spacingRes, checkRes, specialReqs } = calc;
+    const rel = spacingRes.rel;
+    const focusStr = input.protectionFocus.map(k => FOCUS_LABELS[k]).join("、");
+    const vehStr = input.passingVehicles.map(k => cfg.vehicleLengths[k]?.label || k).join("、");
+    const statusText = s => s === "pass" ? "✅ 通过" : (s === "warn" ? "⚠️ 警告" : "❌ 不通过");
+
+    const lines = [
+      `# 周界出入口防冲撞柱布局与间距设计工程结论报告`,
+      ``,
+      `> 生成时间：${new Date().toLocaleString()} | 国内标准优先（GA/T 1343—2016 / GB/T 29315—2022 / GB 50016）`,
+      ``,
+      `## 1. 输入条件摘要`,
+      `| 项目 | 设定值 | 项目 | 设定值 |`,
+      `|---|---|---|---|`,
+      `| 单位类型 | ${UNIT_LABELS[input.unitType]} | 风险等级 | ${RISK_LABELS[input.riskLevel]} |`,
+      `| 防护重点 | ${focusStr} | 防爆要求 | ${input.requireBlast ? `是（TNT ${input.tntEquivalent} kg）` : "否"} |`,
+      `| 出入口净宽 | ${input.clearWidth} m | 外/内可用进深 | 外 ${input.outerDepth} m / 内 ${input.innerDepth} m |`,
+      `| 外侧排队条件 | ${input.allowOuterQueue ? "允许（红线内）" : "不允许外侧排队"} | 基础条件 | ${input.foundationCondition === "shallow" ? "地下管线密集/仅限浅埋" : "常规深埋基础"} |`,
+      `| 助跑距 S / 转弯半径 R | ${input.runupDistance} m / ${input.hasFacingRoad ? "正对T字路口(R不限)" : input.turnRadius + " m"} | 路面状况 | ${input.roadSurface === "dry" ? "干燥" : "湿滑"} (μ=${bollardRes.mu}) |`,
+      `| 设施顺序（外→内） | ${formatOrderNames(rel.order)} (${input.orderAdjustable ? "新建可调" : "改造固定"}) | 岗亭位置 | ${input.guardhousePos === "side" ? "侧置" : (input.guardhousePos === "outer" ? "外侧" : "内侧")}（距柱 ${input.distToGuardhouse} m） |`,
+      `| 通行车型 | ${vehStr} | 威胁车型与质量 | ${bollardRes.profile.label} (${bollardRes.mass} t) |`,
+      ``,
+      `## 2. 运行方式与专项管控结论`,
+      `- **选定运行常态**：${input.normalState === "normally_up" ? "常升模式" : "常降模式"}（系统推荐：${opRes.recommendedState === "normally_up" ? "常升" : "常降"}）`,
+      `- **设施联动方式**：${input.coordinationMode === "interlock" ? "联锁（双门互锁，中间停车）" : (input.coordinationMode === "sync" ? "同步动作（中间不停车）" : "无后方联动设施")}`,
+      `- **判定依据**：`,
+      ...opRes.stateReasons.map(r => `  - ${r.text}（依据：${r.basis}）`),
+      ...opRes.coordReasons.map(r => `  - ${r.text}（依据：${r.basis}）`),
+      ...specialReqs.map(s => `- **${s.tag}（${s.basis}）**：${s.text}`),
+      ...(opRes.normallyDownAlert ? [`- **⚠️ 常降模式风险警示（R3-4）**：防护效果主要取决于上游探测距离，对蓄意冲撞的防护能力有限。`] : []),
+      ``,
+      `## 3. 防冲撞柱选型结论`,
+      `- **设计撞击速度**：\`v = ${bollardRes.vDesign.toFixed(2)} m/s\`（\`${bollardRes.vKmh.toFixed(1)} km/h\`），受控于 **${bollardRes.speedLimiter}**`,
+      `- **冲击能量**：\`E = ${bollardRes.energyKJ.toFixed(1)} kJ\`（含 ${cfg.energySafetyFactor}× 余量目标 \`${bollardRes.targetEnergyKJ.toFixed(1)} kJ\`）`,
+      `- **推荐防护等级（国内优先）**：**${bollardRes.matchedRating.code}**（GA/T 1343: ${bollardRes.matchedRating.gat} | ASTM: ${bollardRes.matchedRating.astm} | IWA 14-1: ${bollardRes.matchedRating.iwa} | PAS 68: ${bollardRes.matchedRating.pas}）`,
+      `- **冲入距离等级**：**${input.penetrationClass}**${bollardRes.penetrationWarning ? "（⚠️ 警告：非 P1 等级！）" : "（≤ 1.0 m）"}`,
+      `- **产品与规格**：**${PRODUCT_LABELS[input.selectedProductType]}**，柱间净距 \`${bollardRes.clearGap} m\`（国内标准 ≤ ${cfg.bollardMaxGap} m），估算 **${bollardRes.bollardCount} 根**，侧边预留 ≥ ${cfg.pedestrianOffsetMinWidth} m 错位无障碍人行口${bollardRes.shallowWarning ? " — ⚠️ 浅埋须核对第三方认证工况与现场一致（R4-2）" : ""}`,
+      ...bollardRes.normallyUpSpecs.map(s => `  - ${s}`),
+      ``,
+      `## 4. 车牌识别位置结论`,
+      `- **识别点位置**：**${spacingRes.lprLocation}**（依据：${spacingRes.lprRuleBasis}）`,
+      ...spacingRes.lprRequirements.map(r => `  - ${r}`),
+      ``,
+      `## 5. 柱与后方设施间距结论`,
+      `- **L1（拦阻安全）** = \`${spacingRes.L1.toFixed(2)} m\` | **L2（联锁通行）** = \`${spacingRes.L2.toFixed(2)} m\` | **L3（土建构造）** = \`${spacingRes.L3.toFixed(2)} m\``,
+      `- **间距取法**：**${spacingRes.activeMethod === "A" ? "取法 A（容纳一辆车）" : (spacingRes.activeMethod === "B" ? "取法 B（同步动作，不停车）" : "柱线即周界线")}** | **拟定 L** = \`${spacingRes.effectiveL.toFixed(2)} m\` | **控制项**：${spacingRes.controllingItem}`,
+      ``,
+      `## 6. 校核清单（按风险优先级排序）`,
+      `| 编号 | 校核项目 | 结果 | 详情 | 整改建议 |`,
+      `|---|---|---|---|---|`,
+      ...checkRes.sortedChecks.map(c => `| ${c.id} | ${c.title} | ${statusText(c.status)} | ${c.detail} | ${c.advice} |`),
+      ``,
+      `## 7. 待现场确认事项`,
+      `- 核查地下管线实际埋深与坐标，确认柱基坑开挖或浅埋基础避让条件。`,
+      `- 实测最不利助跑路径及转弯路口曲率半径。`,
+      `- 核对第三方实车撞击认证报告的认证基础工况与现场完全一致。`,
+      `- 确认消防联动干接点、UPS 后备电源及排水防冻接口。`,
+      ``,
+      `## 8. 免责声明`,
+      `1. 本工具结果用于方案阶段，所有默认参数为工程估算值；`,
+      `2. 最终设计须由具备资质的单位做现场车辆动力学和爆炸效应评估；`,
+      `3. 防冲撞产品须提供第三方实车撞击认证报告，并核对认证工况与现场是否一致；`,
+      `4. 标准条款以现行有效版本为准。`
+    ];
+    return lines.join("\n");
+  }
+
+  // =========================================================================
+  // 7. UI 渲染：导航、右侧实时看板、Steps 1-7
+  // =========================================================================
+  const STEPS = [
+    { id: 1, title: "现场与道路" },
+    { id: 2, title: "风险与重点" },
+    { id: 3, title: "运行方式" },
+    { id: 4, title: "柱体选型" },
+    { id: 5, title: "识别与间距" },
+    { id: 6, title: "风险校核" },
+    { id: 7, title: "定稿输出" }
+  ];
+
+  function renderStepper() {
+    const el = document.getElementById("stepper");
+    el.innerHTML = STEPS.map(s => {
+      const isActive = state.currentStep === s.id;
+      const isDone = s.id < state.currentStep;
+      const isLocked = s.id > state.maxReachedStep;
+      const cls = ["step-tab", isActive ? "active" : "", isDone ? "done" : "", isLocked ? "locked" : ""].join(" ");
+      return `<button type="button" class="${cls}" data-step="${s.id}" ${isLocked ? "disabled" : ""}>
+        <span class="tab-badge">${isDone ? "✓" : s.id}</span>
+        <span class="tab-label">${s.title}</span>
+      </button>`;
+    }).join("");
+
+    el.querySelectorAll(".step-tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = Number(btn.dataset.step);
+        if (target <= state.maxReachedStep) { state.currentStep = target; render(); }
+      });
+    });
+  }
+
+  function renderLiveSidebar(input, calc) {
+    const el = document.getElementById("liveSidebar");
+    const grid = document.getElementById("workspaceGrid");
+    if (state.currentStep === 7) {
+      el.style.display = "none";
+      grid.classList.add("full-width");
+      return;
+    }
+    el.style.display = "block";
+    grid.classList.remove("full-width");
+
+    const { bollardRes, spacingRes, checkRes } = calc;
+    const rel = spacingRes.rel;
+    const urgent = checkRes.sortedChecks.filter(c => c.status !== "pass").slice(0, 3);
+
+    el.innerHTML = `
+      <div class="side-card">
+        <h3 class="side-title">
+          <span>实时工程决策看板</span>
+          <span style="font-size:11px;color:var(--primary)">国标优先</span>
+        </h3>
+
+        <div class="side-block">
+          <div class="side-block-label">设施序列（外 → 内）</div>
+          <div class="mini-seq">
+            <span style="color:var(--text-light)">外</span> →
+            ${rel.order.map(f => `<span class="mini-pill ${f === 'bollard' ? 'bollard' : ''}">${f === 'bollard' ? '防冲撞柱' : FACILITY_LABELS[f]}</span>`).join(" → ")}
+            → <span style="color:var(--text-light)">内</span>
+          </div>
+        </div>
+
+        <div class="side-block">
+          <div class="side-block-label">动力学与 GA/T 1343 选型</div>
+          <div class="side-metrics">
+            <div class="side-metric"><div class="k">设计车速 v</div><div class="v">${bollardRes.vDesign.toFixed(1)} m/s</div></div>
+            <div class="side-metric"><div class="k">冲击能量 E</div><div class="v">${bollardRes.energyKJ.toFixed(0)} kJ</div></div>
+            <div class="side-metric"><div class="k">推荐主等级</div><div class="v" style="font-size:13px">${bollardRes.matchedRating.code}</div></div>
+            <div class="side-metric"><div class="k">柱数 / 净距</div><div class="v">${bollardRes.bollardCount}根 / ≤${bollardRes.clearGap}m</div></div>
+          </div>
+        </div>
+
+        <div class="side-block">
+          <div class="side-block-label">间距与取法预览</div>
+          <div style="font-size:12px;color:var(--text-muted)">
+            L1=<strong>${spacingRes.L1.toFixed(1)}</strong>m | L2=<strong>${spacingRes.L2.toFixed(1)}</strong>m | L3=<strong>${spacingRes.L3.toFixed(1)}</strong>m<br>
+            当前取法：<strong>${spacingRes.activeMethod === 'A' ? '取法A(停车)' : (spacingRes.activeMethod === 'B' ? '取法B(同步)' : '柱线周界')}</strong>，L=<strong>${spacingRes.effectiveL.toFixed(1)} m</strong>
+            ${spacingRes.inDangerZone ? `<div style="color:var(--fail);font-weight:700;margin-top:3px">⚠ 处于 3–6 m 危险区间！</div>` : ""}
+          </div>
+        </div>
+
+        <div class="side-block">
+          <div class="side-block-label">10 项校核红绿灯概览</div>
+          <div class="traffic-row">
+            <div class="traffic-box t-fail">不通过 ${checkRes.failCount}</div>
+            <div class="traffic-box t-warn">警告 ${checkRes.warnCount}</div>
+            <div class="traffic-box t-pass">通过 ${checkRes.passCount}</div>
+          </div>
+          ${urgent.length ? `<ul style="margin:6px 0 0 16px;padding:0;font-size:12px;color:var(--text-muted)">${urgent.map(u => `<li style="color:${u.status === 'fail' ? 'var(--fail)' : 'var(--warn)'}">${u.id}：${u.title.replace(/^\d+\.\s*/, "")}</li>`).join("")}</ul>` : `<div style="font-size:12px;color:var(--pass);font-weight:600">✅ 当前 10 项校核全部通过</div>`}
+        </div>
+      </div>`;
+  }
+
+  function showBanner(errors, warnings) {
+    const el = document.getElementById("validationBanner");
+    let html = "";
+    if (errors && errors.length) {
+      html += `<div class="alert alert-fail"><div class="alert-title">❌ 请先修正以下必填项或逻辑矛盾：</div><ul style="margin:4px 0 0 18px;padding:0">${errors.map(e => `<li>${e}</li>`).join("")}</ul></div>`;
+    }
+    if (warnings && warnings.length) {
+      html += `<div class="alert alert-info"><div class="alert-title">ℹ 提示：</div><ul style="margin:4px 0 0 18px;padding:0">${warnings.map(w => `<li>${w}</li>`).join("")}</ul></div>`;
+    }
+    el.innerHTML = html;
+  }
+
+  function goToStep(stepNum) {
+    state.currentStep = stepNum;
+    state.maxReachedStep = Math.max(state.maxReachedStep, stepNum);
+    showBanner([], []);
+    render();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function tryNextStep() {
+    const { errors, warnings } = validateStep(state.currentStep, state.input);
+    if (errors.length) {
+      showBanner(errors, warnings);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    const calc = computeAll(state.input, state.config);
+    if (state.currentStep === 2) {
+      if (calc.opRes.forbidNormallyDown && state.input.normalState === "normally_down") state.input.normalState = "normally_up";
+      state.input.coordinationMode = calc.opRes.recommendedCoord;
+    }
+    if (state.currentStep === 3) {
+      state.input.selectedProductType = calc.bollardRes.recommendedProduct;
+    }
+    if (state.currentStep === 4) {
+      state.input.spacingMethod = calc.spacingRes.recommendedMethod;
+      const updated = computeAll(state.input, state.config);
+      state.input.plannedSpacingL = Number(updated.spacingRes.recommendedL.toFixed(2));
+    }
+    goToStep(Math.min(7, state.currentStep + 1));
+  }
+
+  function unitField(label, key, val, unit, step, min, hint, disabled) {
+    return `
+      <div class="field">
+        <label class="field-label">${label}${disabled ? "" : '<span class="req">*</span>'}</label>
+        <div class="input-unit">
+          <input type="number" step="${step}" min="${min}" data-bind="${key}" value="${val}" ${disabled ? "disabled" : ""}>
+          <span class="unit-tag">${unit}</span>
+        </div>
+        ${hint ? `<span class="hint">${hint}</span>` : ""}
+      </div>`;
+  }
+
+  function renderStep1(input) {
+    syncFacilityOrder(input);
+    const facOpts = [
+      { k: "none", l: "无后方设施" },
+      { k: "persuasion_barrier", l: "劝导抬杆" },
+      { k: "fence_barrier", l: "栅栏道闸" },
+      { k: "swing_gate", l: "普通平开门" },
+      { k: "sliding_gate", l: "伸缩门" },
+      { k: "antiram_gate", l: "防撞等级门" }
+    ];
+
+    return `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Step 1：现场与道路条件（不可更改的客观约束）</h2>
+          <p class="card-desc">请分组填写空间进深、助跑动力学条件、已有设施顺序及安全避让距离。</p>
+        </div>
+      </div>
+
+      <div class="q-group">
+        <div class="q-group-title">1.1 出入口尺度与红线排队空间</div>
+        <div class="grid-2">
+          ${unitField("出入口净宽", "clearWidth", input.clearWidth, "m", "0.1", "0.5", `GB 50016 消防车道要求 ≥ ${state.config.fireLaneMinWidth} m`, false)}
+          ${unitField("高峰进场车流", "peakFlowRate", input.peakFlowRate, "辆/分", "0.2", "0", "用于校核场外排队是否占用市政道路及人行道", false)}
+          ${unitField("周界线外（红线内）可用进深", "outerDepth", input.outerDepth, "m", "0.5", "0", "周界控制线至用地红线/市政路沿距离", false)}
+          ${unitField("周界线内可用进深", "innerDepth", input.innerDepth, "m", "0.5", "0", "周界线向内可供布设道闸与缓冲的纵深", false)}
+          <div class="field full">
+            <label class="field-label">外侧是否允许车辆排队等候<span class="req">*</span></label>
+            <div class="choice-group">
+              <label class="choice-chip"><input type="radio" name="allowOuterQueue" value="true" ${input.allowOuterQueue ? "checked" : ""}> 允许（红线内有排队区）</label>
+              <label class="choice-chip"><input type="radio" name="allowOuterQueue" value="false" ${!input.allowOuterQueue ? "checked" : ""}> 不允许（临近市政道路/人行道，禁止排队）</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="q-group">
+        <div class="q-group-title">1.2 助跑动力学与地下基础条件</div>
+        <div class="grid-2">
+          ${unitField("场外最不利直线助跑距离 S", "runupDistance", input.runupDistance, "m", "1", "0", "包含斜穿广场、绿化带等最不利加速路径", false)}
+          <div class="field">
+            <label class="field-label">是否存在正对出入口的道路（T字路口）<span class="req">*</span></label>
+            <div class="choice-group">
+              <label class="choice-chip"><input type="radio" name="hasFacingRoad" value="true" ${input.hasFacingRoad ? "checked" : ""}> 是（正对直冲）</label>
+              <label class="choice-chip"><input type="radio" name="hasFacingRoad" value="false" ${!input.hasFacingRoad ? "checked" : ""}> 否</label>
+            </div>
+          </div>
+          ${unitField("进场转弯半径 R", "turnRadius", input.turnRadius, "m", "0.5", "1", input.hasFacingRoad ? "正对道路时 R 不参与侧滑限速" : "转弯驶入的最小曲率半径", input.hasFacingRoad)}
+          <div class="field">
+            <label class="field-label">路面状况（附着系数 μ）<span class="req">*</span></label>
+            <select data-bind="roadSurface">
+              <option value="dry" ${input.roadSurface === "dry" ? "selected" : ""}>干燥路面（μ = ${state.config.mu.dry}）</option>
+              <option value="wet" ${input.roadSurface === "wet" ? "selected" : ""}>湿滑路面（μ = ${state.config.mu.wet}）</option>
+            </select>
+          </div>
+          <div class="field full">
+            <label class="field-label">地下管线与基础埋深条件<span class="req">*</span></label>
+            <div class="choice-group">
+              <label class="choice-chip"><input type="radio" name="foundationCondition" value="deep" ${input.foundationCondition === "deep" ? "checked" : ""}> 常规深埋基础（管线不密集，满足深坑施工）</label>
+              <label class="choice-chip"><input type="radio" name="foundationCondition" value="shallow" ${input.foundationCondition === "shallow" ? "checked" : ""}> 地下管线密集 / 仅限浅埋基础</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="q-group">
+        <div class="q-group-title">1.3 设施组成与直观排序（拖拽卡片或点击按钮调整）</div>
+        <div class="grid-2">
+          <div class="field full">
+            <label class="field-label">已有或拟建门闸设施（可多选）<span class="req">*</span></label>
+            <div class="choice-group">
+              ${facOpts.map(o => `<label class="choice-chip"><input type="checkbox" class="fac-cb" value="${o.k}" ${input.existingFacilities.includes(o.k) ? "checked" : ""}> ${o.l}</label>`).join("")}
+            </div>
+          </div>
+          <div class="field full">
+            <label class="field-label">设施顺序是否可调整<span class="req">*</span></label>
+            <div class="choice-group">
+              <label class="choice-chip"><input type="radio" name="orderAdjustable" value="true" ${input.orderAdjustable ? "checked" : ""}> 新建项目（顺序可调）</label>
+              <label class="choice-chip"><input type="radio" name="orderAdjustable" value="false" ${!input.orderAdjustable ? "checked" : ""}> 改造项目（顺序固定）</label>
+            </div>
+          </div>
+          <div class="field full">
+            <label class="field-label">当前顺序轨迹（从场外到场内）</label>
+            <div class="sorter-track" id="sorterTrack">
+              <span class="track-anchor">场外来车方向 →</span>
+              ${input.facilityOrder.map((item, idx) => {
+                const cls = item === "bollard" ? "is-bollard" : (item.includes("gate") ? "is-gate" : "");
+                const lbl = item === "bollard" ? "防冲撞柱" : FACILITY_LABELS[item];
+                return `
+                  <div class="order-card ${cls}" draggable="true" data-drag-idx="${idx}">
+                    <span>${lbl}</span>
+                    ${idx > 0 ? `<button type="button" class="order-btn" data-move="${idx}" data-dir="-1" title="向场外移动">←</button>` : ""}
+                    ${idx < input.facilityOrder.length - 1 ? `<button type="button" class="order-btn" data-move="${idx}" data-dir="1" title="向场内移动">→</button>` : ""}
+                  </div>
+                  ${idx < input.facilityOrder.length - 1 ? `<span class="order-arrow">→</span>` : ""}`;
+              }).join("")}
+              <span class="track-anchor in">→ 场内保护区</span>
+            </div>
+            <div class="preset-bar">
+              <span class="hint">快捷模板：</span>
+              <button type="button" class="preset-btn" data-preset="bollard_fence">柱 → 栅栏道闸</button>
+              <button type="button" class="preset-btn" data-preset="fence_bollard">栅栏道闸 → 柱</button>
+              <button type="button" class="preset-btn" data-preset="triple">柱 → 抬杆 → 平开门</button>
+              <button type="button" class="preset-btn" data-preset="only_bollard">仅防冲撞柱（周界线）</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="q-group" style="margin-bottom:0">
+        <div class="q-group-title">1.4 内部目标距离、岗亭与应急配套</div>
+        <div class="grid-2">
+          ${unitField("柱子到建筑距离", "distToBuilding", input.distToBuilding, "m", "0.5", "0", "用于防爆安全距离与内部二次助跑校核", false)}
+          ${unitField("柱子到人员聚集区距离", "distToCrowdArea", input.distToCrowdArea, "m", "0.5", "0", "门卫等候区/校门口聚集区距柱线距离", false)}
+          ${unitField("柱子到岗亭距离", "distToGuardhouse", input.distToGuardhouse, "m", "0.5", "0", "须在冲入与碎片抛撒区外", false)}
+          <div class="field">
+            <label class="field-label">岗亭位置<span class="req">*</span></label>
+            <select data-bind="guardhousePos">
+              <option value="side" ${input.guardhousePos === "side" ? "selected" : ""}>侧置（推荐，避开冲撞轴线）</option>
+              <option value="inner" ${input.guardhousePos === "inner" ? "selected" : ""}>内侧（周界柱后方保护侧）</option>
+              <option value="outer" ${input.guardhousePos === "outer" ? "selected" : ""}>外侧（周界柱前方暴露侧）</option>
+            </select>
+          </div>
+          ${unitField("上游有效探测距离", "upstreamDetectAvail", input.upstreamDetectAvail, "m", "1", "0", "可有效预警/识别异常冲撞的上游距离", false)}
+          <div class="field">
+            <label class="field-label">周界闭环与消防联动</label>
+            <div class="choice-group">
+              <label class="choice-chip"><input type="checkbox" data-bind-bool="sideClosureSealed" ${input.sideClosureSealed ? "checked" : ""}> 两端与墙/固定柱无缝衔接</label>
+              <label class="choice-chip"><input type="checkbox" data-bind-bool="hasFireLinkage" ${input.hasFireLinkage ? "checked" : ""}> 具备消防一键降柱</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-bar">
+        <span></span>
+        <button type="button" class="btn btn-primary" id="nextBtn">下一步：风险等级与防护重点 →</button>
+      </div>
+    </div>`;
+  }
+
+  function renderStep2(input) {
+    const cfg = state.config;
+    return `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Step 2：风险等级与防护重点</h2>
+          <p class="card-desc">选择单位类型、防护侧重点及设计威胁车型；每项选择均直接映射最终工程规范要求。</p>
+        </div>
+      </div>
+
+      <div class="q-group">
+        <div class="q-group-title">2.1 单位属性与防护重点</div>
+        <div class="grid-2">
+          <div class="field">
+            <label class="field-label">单位类型<span class="req">*</span></label>
+            <select data-bind="unitType">
+              ${Object.entries(UNIT_LABELS).map(([k, v]) => `<option value="${k}" ${input.unitType === k ? "selected" : ""}>${v}</option>`).join("")}
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label">风险等级<span class="req">*</span></label>
+            <div class="choice-group">
+              ${Object.entries(RISK_LABELS).map(([k, v]) => `<label class="choice-chip"><input type="radio" name="riskLevel" value="${k}" ${input.riskLevel === k ? "checked" : ""}> ${v}风险</label>`).join("")}
+            </div>
+          </div>
+          <div class="field full">
+            <label class="field-label">防护重点（可多选，直接生成对应专项条款）<span class="req">*</span></label>
+            <div class="choice-group">
+              ${Object.entries(FOCUS_LABELS).map(([k, v]) => `<label class="choice-chip"><input type="checkbox" class="focus-cb" value="${k}" ${input.protectionFocus.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="q-group" style="margin-bottom:0">
+        <div class="q-group-title">2.2 通行车辆、设计威胁车型与防爆参数</div>
+        <div class="grid-2">
+          <div class="field full">
+            <label class="field-label">日常通行车型（可多选，决定最长车长 L2）<span class="req">*</span></label>
+            <div class="choice-group">
+              ${Object.entries(cfg.vehicleLengths).map(([k, v]) => `<label class="choice-chip"><input type="checkbox" class="veh-cb" value="${k}" ${input.passingVehicles.includes(k) ? "checked" : ""}> ${v.label}（${v.length} m）</label>`).join("")}
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label">设计威胁车型<span class="req">*</span></label>
+            <select id="threatVehicleSelect">
+              ${Object.entries(cfg.threatProfiles).map(([k, v]) => `<option value="${k}" ${input.threatVehicle === k ? "selected" : ""}>${v.label}（默认 ${v.mass} t, a=${v.accel} m/s²）</option>`).join("")}
+            </select>
+          </div>
+          ${unitField("威胁车辆质量 m", "threatMass", input.threatMass, "t", "0.1", "0.5", "可在此覆盖所选车型的默认质量", false)}
+          <div class="field">
+            <label class="field-label">是否有防爆（VBIED）要求<span class="req">*</span></label>
+            <div class="choice-group">
+              <label class="choice-chip"><input type="radio" name="requireBlast" value="true" ${input.requireBlast ? "checked" : ""}> 有防爆要求</label>
+              <label class="choice-chip"><input type="radio" name="requireBlast" value="false" ${!input.requireBlast ? "checked" : ""}> 无</label>
+            </div>
+          </div>
+          ${unitField("威胁 TNT 当量 W", "tntEquivalent", input.tntEquivalent, "kg", "5", "1", input.requireBlast ? `用于 R_req = ${cfg.blastScaledDistZ} × W^(1/3)` : "无防爆要求时无需填写", !input.requireBlast)}
+        </div>
+      </div>
+
+      <div class="btn-bar">
+        <button type="button" class="btn" id="prevBtn">← 上一步</button>
+        <button type="button" class="btn btn-primary" id="nextBtn">下一步：运行方式判定 →</button>
+      </div>
+    </div>`;
+  }
+
+  function renderStep3(input, calc) {
+    const op = calc.opRes;
+    const rel = op.rel;
+    return `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Step 3：运行方式判定</h2>
+          <p class="card-desc">选择柱运行常态与联动方式，系统依据规则表给出推荐和风险约束。</p>
+        </div>
+      </div>
+
+      <div class="q-group">
+        <div class="q-group-title">3.1 运行常态与联动模式选择</div>
+        <div class="grid-2">
+          <div class="field">
+            <label class="field-label">柱运行常态<span class="req">*</span></label>
+            <div class="choice-group">
+              <label class="choice-chip"><input type="radio" name="normalState" value="normally_up" ${input.normalState === "normally_up" ? "checked" : ""}> 常升（平时升起阻断）</label>
+              <label class="choice-chip ${op.forbidNormallyDown ? 'disabled' : ''}"><input type="radio" name="normalState" value="normally_down" ${input.normalState === "normally_down" ? "checked" : ""} ${op.forbidNormallyDown ? "disabled" : ""}> 常降（平时降下，应急升起）</label>
+            </div>
+            ${op.forbidNormallyDown ? `<span class="hint" style="color:var(--fail);font-weight:700">已禁用常降：高风险或含防爆时禁止常降（依据 R3-1）</span>` : ""}
+          </div>
+
+          <div class="field">
+            <label class="field-label">与后方设施联动方式<span class="req">*</span></label>
+            ${!rel.hasRear && !rel.hasBarrierFront ? `
+              <div class="alert alert-info" style="margin:0;padding:8px 10px">柱线即周界线（无联动门闸）<span class="badge-basis">R3-5</span></div>
+            ` : `
+              <div class="choice-group">
+                <label class="choice-chip"><input type="radio" name="coordinationMode" value="interlock" ${input.coordinationMode === "interlock" ? "checked" : ""}> 联锁（中间停车）</label>
+                <label class="choice-chip"><input type="radio" name="coordinationMode" value="sync" ${input.coordinationMode === "sync" ? "checked" : ""}> 同步动作（中间不停车）</label>
+              </div>
+            `}
+          </div>
+
+          ${rel.hasBarrierFront ? `
+          <div class="field full">
+            <label class="field-label">抬杆在前、柱在后时的动作时序<span class="req">*</span></label>
+            <div class="choice-group">
+              <label class="choice-chip"><input type="radio" name="barrierFirstTiming" value="barrier_close_first" ${input.barrierFirstTiming === "barrier_close_first" ? "checked" : ""}> 抬杆落下再降柱（推荐双门互锁，依据 R5-9）</label>
+              <label class="choice-chip"><input type="radio" name="barrierFirstTiming" value="bollard_drop_first" ${input.barrierFirstTiming === "bollard_drop_first" ? "checked" : ""}> 先降柱再抬杆（将估算同时开启窗口期）</label>
+            </div>
+          </div>` : ""}
+        </div>
+      </div>
+
+      ${op.normallyDownAlert ? `
+        <div class="alert alert-warn">
+          <div class="alert-title">⚠️ 常降运行重要警示（依据：规则 R3-4）</div>
+          <div>防护效果主要取决于上游探测距离，对蓄意高速冲撞的防护能力有限！</div>
+        </div>` : ""}
+
+      <div class="alert alert-info" style="margin-bottom:0">
+        <div class="alert-title">系统推荐运行方式：${op.recommendedState === "normally_up" ? "常升" : "常降"} + ${op.recommendedCoord === "interlock" ? "联锁（双门互锁）" : (op.recommendedCoord === "sync" ? "同步动作（中间不停车）" : "柱线独立控制")}</div>
+        <ul style="margin:6px 0 0 18px;padding:0">
+          ${[...op.stateReasons, ...op.coordReasons].map(r => `<li>${r.text} <span class="badge-basis">${r.basis}</span></li>`).join("")}
+        </ul>
+      </div>
+
+      <div class="btn-bar">
+        <button type="button" class="btn" id="prevBtn">← 上一步</button>
+        <button type="button" class="btn btn-primary" id="nextBtn">下一步：防冲撞柱选型计算 →</button>
+      </div>
+    </div>`;
+  }
+
+  function renderStep4(input, calc) {
+    const b = calc.bollardRes;
+    const cfg = state.config;
+    return `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Step 4：防冲撞柱选型（优先 GA/T 1343—2016）</h2>
+          <p class="card-desc">基于设计撞击速度与动能匹配中国公安行业标准 GA/T 1343，并校验 P1 冲入等级与 ≤0.8 m 净距。</p>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">设计撞击速度 v</div>
+          <div class="kpi-value">${b.vDesign.toFixed(2)} m/s</div>
+          <div class="kpi-sub">${b.vKmh.toFixed(1)} km/h | ${b.speedLimiter}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">冲击能量 E（${cfg.energySafetyFactor}×目标）</div>
+          <div class="kpi-value">${b.energyKJ.toFixed(0)} kJ</div>
+          <div class="kpi-sub">目标 ≥ ${b.targetEnergyKJ.toFixed(0)} kJ</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">推荐主等级（GA/T 1343）</div>
+          <div class="kpi-value" style="font-size:16px">${b.matchedRating.code}</div>
+          <div class="kpi-sub">对标 ${b.matchedRating.astm} / ${b.matchedRating.iwa}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">估算升降柱数量</div>
+          <div class="kpi-value">${b.bollardCount} 根</div>
+          <div class="kpi-sub">Φ${b.diameterMm}mm · 高≥${b.recommendedHeightMm}mm</div>
+        </div>
+      </div>
+
+      <div class="section-title">防护等级对照表（以 GA/T 1343—2016 为主级，国际标准为辅）</div>
+      <table class="data-table">
+        <thead>
+          <tr><th>GA/T 1343 主等级</th><th>参考动能</th><th>对应 ASTM F2656</th><th>IWA 14-1 / ISO 22343-1</th><th>PAS 68</th></tr>
+        </thead>
+        <tbody>
+          ${cfg.ratingTable.map(r => `
+            <tr class="${r.code === b.matchedRating.code ? 'row-highlight' : ''}">
+              <td><strong>${r.gat}</strong>${r.code === b.matchedRating.code ? ' ★' : ''}</td>
+              <td>${r.energyKJ} kJ</td>
+              <td>${r.astm}</td>
+              <td>${r.iwa}</td>
+              <td>${r.pas}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>
+
+      <div class="q-group" style="margin-top:14px;margin-bottom:0">
+        <div class="q-group-title">4.2 冲入等级、产品类型与净距确认</div>
+        <div class="grid-2">
+          <div class="field">
+            <label class="field-label">冲入距离等级（强制推荐 P1）<span class="req">*</span></label>
+            <select data-bind="penetrationClass">
+              <option value="P1" ${input.penetrationClass === "P1" ? "selected" : ""}>P1 级（≤ 1.0 m，强制推荐）</option>
+              <option value="P2" ${input.penetrationClass === "P2" ? "selected" : ""}>P2 级（1.0–7.0 m）</option>
+              <option value="P3" ${input.penetrationClass === "P3" ? "selected" : ""}>P3 级（7.0–30.0 m）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label">拟选产品类型<span class="req">*</span></label>
+            <select data-bind="selectedProductType">
+              ${Object.entries(PRODUCT_LABELS).map(([k, v]) => `<option value="${k}" ${input.selectedProductType === k ? "selected" : ""}>${v}${k === b.recommendedProduct ? "（推荐）" : ""}</option>`).join("")}
+            </select>
+          </div>
+          ${unitField("计划柱间净距（国内推荐 ≤ 0.8 m）", "bollardClearGap", input.bollardClearGap, "m", "0.05", "0.5", `当前国内上限 ${cfg.bollardMaxGap} m；另设 ≥ ${cfg.pedestrianOffsetMinWidth} m 错位人行口`, false)}
+        </div>
+      </div>
+
+      ${b.penetrationWarning ? `
+        <div class="alert alert-fail">
+          <div class="alert-title">❌ 红色警告（规则 R4-1）：冲入距离必须选择 P1 级（≤ 1 m）！</div>
+          <div>当前选择了 ${input.penetrationClass} 级，冲入过深将危及后方设施与人员，请改回 P1 级。</div>
+        </div>` : ""}
+
+      ${b.shallowWarning ? `
+        <div class="alert alert-warn">
+          <div class="alert-title">⚠️ 浅埋式基础认证工况核对提示（规则 R4-2）</div>
+          <div>采用浅埋柱时，<strong>必须核对第三方实车碰撞认证报告中的浅埋深度、配筋与混凝土标号是否与现场条件一致</strong>。</div>
+        </div>` : ""}
+
+      <div class="alert alert-info" style="margin-bottom:0">
+        <div class="alert-title">国产化机电与周界衔接要求（依据：GA/T 1343 / R4-3 / R4-5）</div>
+        <ul style="margin:6px 0 0 18px;padding:0">
+          <li>两端与固定柱或墙体无缝衔接；人行侧预留 ≥ ${cfg.pedestrianOffsetMinWidth} m 错位无障碍通道。</li>
+          ${b.normallyUpSpecs.map(s => `<li>${s}</li>`).join("")}
+        </ul>
+      </div>
+
+      <div class="btn-bar">
+        <button type="button" class="btn" id="prevBtn">← 上一步</button>
+        <button type="button" class="btn btn-primary" id="nextBtn">下一步：车牌识别位置与间距计算 →</button>
+      </div>
+    </div>`;
+  }
+
+  function renderStep5(input, calc) {
+    const sp = calc.spacingRes;
+    const cfg = state.config;
+    const rel = sp.rel;
+    const hasLink = rel.hasRear || rel.hasBarrierFront;
+
+    return `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Step 5：车牌识别位置与柱后间距计算</h2>
+          <p class="card-desc">确定停车核验点及相机布置，计算 L1、L2、L3 并核查 3–6 m 危险区间。</p>
+        </div>
+      </div>
+
+      <div class="alert alert-info" style="margin-top:0">
+        <div class="alert-title">5.1 识别点位置：${sp.lprLocation} <span class="badge-basis">依据：${sp.lprRuleBasis}</span></div>
+        <ul style="margin:6px 0 0 18px;padding:0">
+          ${sp.lprRequirements.map(r => `<li>${r}</li>`).join("")}
+        </ul>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">L1（拦阻安全）</div>
+          <div class="kpi-value">${sp.L1.toFixed(2)} m</div>
+          <div class="kpi-sub">P(${sp.pVal})+碎片(${cfg.debrisThrowDist})+余量(${cfg.safetyMargin})</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">L2（联锁通行）</div>
+          <div class="kpi-value">${sp.L2.toFixed(2)} m</div>
+          <div class="kpi-sub">检测(${cfg.postBollardDetectZone})+${sp.veh.maxName}(${sp.veh.maxLen})+余量(${cfg.parkingMargin})</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">L3（土建构造）</div>
+          <div class="kpi-value">${sp.L3.toFixed(2)} m</div>
+          <div class="kpi-sub">基坑/管线最小互不冲突距</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">系统推荐间距 L</div>
+          <div class="kpi-value">${sp.recommendedL.toFixed(2)} m</div>
+          <div class="kpi-sub">${sp.controllingItem}</div>
+        </div>
+      </div>
+
+      ${hasLink ? `
+        <div class="q-group" style="margin-bottom:0">
+          <div class="q-group-title">5.2 间距取法与拟定值确认</div>
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label">间距取法<span class="req">*</span></label>
+              <select id="spacingMethodSelect">
+                <option value="A" ${sp.activeMethod === "A" ? "selected" : ""}>取法 A：容纳一辆车（max(L1, L2, L3)）</option>
+                <option value="B" ${sp.activeMethod === "B" ? "selected" : ""}>取法 B：同步动作不停车（max(L1, L3)）</option>
+              </select>
+            </div>
+            ${unitField("拟定柱与设施间距 L", "plannedSpacingL", input.plannedSpacingL, "m", "0.1", "0.5", "可修改测试现场受限条件", false)}
+            ${rel.hasAntiramGateRear ? unitField("后方防撞等级门额定速度", "innerGateMaxSpeed", input.innerGateMaxSpeed, "km/h", "2", "16", `缓冲区上限 L_max = ${sp.lMaxAntiramGate.toFixed(1)} m`, false) : `
+            <div class="field full">
+              <div class="alert alert-info" style="margin:0;padding:8px 10px">后方为普通门或抬杆（非防撞等级），最大间距上限不限制，改校核柱至内部目标距离。<span class="badge-basis">R5-11</span></div>
+            </div>`}
+          </div>
+        </div>
+      ` : `<div class="alert alert-info">柱线即周界线（无后方道闸或大门），L 仅由 L3（≥ ${sp.L3} m）与周界衔接决定。<span class="badge-basis">R5-10</span></div>`}
+
+      ${sp.inDangerZone ? `
+        <div class="alert alert-fail">
+          <div class="alert-title">❌ 危险区间警告（R5-8）：L = ${sp.effectiveL.toFixed(2)} m 处于 ${cfg.dangerZoneMin}–${cfg.dangerZoneMax} m 禁区！</div>
+          <div>停不下整车且极易发生误砸或尾随，请选择一条出路：</div>
+          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-sm btn-primary" id="fixAdoptMethodA">方案①：加大至取法 A（L = ${Math.max(sp.L1, sp.L2, sp.L3).toFixed(2)} m）</button>
+            <button type="button" class="btn btn-sm btn-danger" id="fixSwitchMethodB">方案②：改为取法 B 同步动作（L = ${Math.max(sp.L1, sp.L3).toFixed(2)} m）</button>
+          </div>
+        </div>` : ""}
+
+      ${sp.windowTimeSec !== null ? `
+        <div class="alert alert-warn">
+          <div class="alert-title">⚠️ 杆在前先降柱窗口期警示（R5-9）</div>
+          <div>同时开启窗口期：<strong>T_win = (${sp.effectiveL.toFixed(1)} + ${sp.veh.maxLen}) / ${cfg.passSpeed} + ${cfg.normalRaiseTime} = ${sp.windowTimeSec.toFixed(1)} s</strong>。建议改用“抬杆落下再降柱”。</div>
+        </div>` : ""}
+
+      <div class="btn-bar">
+        <button type="button" class="btn" id="prevBtn">← 上一步</button>
+        <button type="button" class="btn btn-primary" id="nextBtn">下一步：风险优先级校核 →</button>
+      </div>
+    </div>`;
+  }
+
+  function renderStep6(input, calc) {
+    const cr = calc.checkRes;
+    const badge = s => s === "pass"
+      ? `<span class="badge badge-pass">通过</span>`
+      : (s === "warn" ? `<span class="badge badge-warn">警告</span>` : `<span class="badge badge-fail">不通过</span>`);
+
+    return `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Step 6：10 项工程校核（按风险优先级排序）</h2>
+          <p class="card-desc">参考 CISA 评估优先级：不通过项置顶提示，整改建议已适配「${input.orderAdjustable ? "新建可调顺序" : "改造固定顺序"}」约束。</p>
+        </div>
+        <div>
+          ${cr.failCount === 0
+            ? `<span class="badge badge-pass">不通过：0 | 警告：${cr.warnCount}</span>`
+            : `<span class="badge badge-fail">不通过：${cr.failCount} | 警告：${cr.warnCount}</span>`}
+        </div>
+      </div>
+
+      ${cr.failCount > 0 ? `
+        <div class="alert alert-fail"><div class="alert-title">❌ 存在 ${cr.failCount} 项校核未通过，请点击右侧“回到 Step X”回退修正！</div></div>`
+      : (cr.warnCount > 0 ? `<div class="alert alert-warn"><div class="alert-title">⚠️ 存在 ${cr.warnCount} 项警告，建议审阅整改方案后确认。</div></div>`
+      : `<div class="alert alert-pass"><div class="alert-title">✅ 全部 10 项校核通过，可生成工程定稿报告！</div></div>`)}
+
+      <table class="data-table">
+        <thead>
+          <tr><th style="width:170px">校核项目（优先级排序）</th><th style="width:74px">状态</th><th>校核详情</th><th>整改措施与依据</th><th style="width:105px">一键回退</th></tr>
+        </thead>
+        <tbody>
+          ${cr.sortedChecks.map(c => `
+            <tr>
+              <td><span class="badge-basis" style="margin:0 4px 0 0">${c.id}</span><strong>${c.title.replace(/^\d+\.\s*/, "")}</strong></td>
+              <td>${badge(c.status)}</td>
+              <td>${c.detail}</td>
+              <td>${c.advice}<br><span class="badge-basis">${c.basis}</span></td>
+              <td><button type="button" class="btn btn-sm ${c.status === 'fail' ? 'btn-danger' : ''}" data-rollback="${c.backStep}">回到 Step ${c.backStep}</button></td>
+            </tr>`).join("")}
+        </tbody>
+      </table>
+
+      <div class="btn-bar">
+        <button type="button" class="btn" id="prevBtn">← 上一步</button>
+        <button type="button" class="btn btn-primary" id="nextBtn">${cr.failCount > 0 ? "仍查看定稿输出 →" : "生成工程结论定稿页 →"}</button>
+      </div>
+    </div>`;
+  }
+
+  function renderFinalOutput(input, calc) {
+    const cfg = state.config;
+    const { opRes, bollardRes, spacingRes, checkRes, specialReqs } = calc;
+    const rel = spacingRes.rel;
+    const badge = s => s === "pass"
+      ? `<span class="badge badge-pass">通过</span>`
+      : (s === "warn" ? `<span class="badge badge-warn">警告</span>` : `<span class="badge badge-fail">不通过</span>`);
+
+    return `
+    <div class="card no-print">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+        <div>
+          <strong style="font-size:16px">工程结论定稿页已就绪</strong>
+          <span style="margin-left:10px;color:var(--text-muted)">校核统计：不通过 ${checkRes.failCount} / 警告 ${checkRes.warnCount} / 通过 ${checkRes.passCount}</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn" id="prevBtn">← 返回 Step 6 校核</button>
+          <button type="button" class="btn" id="exportMdBtn">⬇ 导出 Markdown</button>
+          <button type="button" class="btn btn-primary" id="printPdfBtn">🖨 打印 / 导出 PDF</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title" style="font-size:20px;margin-bottom:4px">周界出入口防冲撞柱布局与间距设计工程结论报告</h2>
+      <p class="card-desc">单位类型：${UNIT_LABELS[input.unitType]} | 风险等级：${RISK_LABELS[input.riskLevel]} | 设施顺序（外→内）：${formatOrderNames(rel.order)}（${input.orderAdjustable ? "新建可调" : "改造固定"}）</p>
+
+      <div class="section-title">一、输入条件摘要表</div>
+      <table class="data-table">
+        <tbody>
+          <tr>
+            <th>出入口净宽</th><td>${input.clearWidth} m</td>
+            <th>外/内可用进深</th><td>外 ${input.outerDepth} m / 内 ${input.innerDepth} m</td>
+            <th>外侧排队条件</th><td>${input.allowOuterQueue ? "允许（红线内）" : "不允许外侧排队"}</td>
+          </tr>
+          <tr>
+            <th>助跑距 S / 转弯 R</th><td>S=${input.runupDistance} m / ${input.hasFacingRoad ? "正对T字路口" : "R=" + input.turnRadius + " m"}</td>
+            <th>路面附着系数</th><td>${input.roadSurface === "dry" ? "干燥" : "湿滑"} (μ=${bollardRes.mu})</td>
+            <th>基础埋深条件</th><td>${input.foundationCondition === "shallow" ? "管线密集/仅限浅埋" : "常规深埋基础"}</td>
+          </tr>
+          <tr>
+            <th>防护重点</th><td>${input.protectionFocus.map(k => FOCUS_LABELS[k]).join("、")}</td>
+            <th>通行车型</th><td>${input.passingVehicles.map(k => cfg.vehicleLengths[k]?.label || k).join("、")}</td>
+            <th>威胁车型与防爆</th><td>${bollardRes.profile.label}（${bollardRes.mass} t） / ${input.requireBlast ? `TNT ${input.tntEquivalent} kg` : "无防爆"}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="section-title">二、运行方式与专项管控结论</div>
+      <div class="alert ${opRes.normallyDownAlert ? 'alert-warn' : 'alert-info'}">
+        <strong>选定运行方式：</strong>${input.normalState === "normally_up" ? "常升模式" : "常降模式"} ＋ ${input.coordinationMode === "interlock" ? "联锁（双门互锁）" : (input.coordinationMode === "sync" ? "同步动作（中间不停车）" : "柱线独立控制")}
+        <ul style="margin:6px 0 0 18px;padding:0">
+          ${[...opRes.stateReasons, ...opRes.coordReasons].map(r => `<li>${r.text} <span class="badge-basis">${r.basis}</span></li>`).join("")}
+          ${specialReqs.map(s => `<li><strong>${s.tag}：</strong>${s.text} <span class="badge-basis">${s.basis}</span></li>`).join("")}
+          ${opRes.normallyDownAlert ? `<li><strong>警示：</strong>常降模式下防护效果主要取决于上游探测距离，对蓄意冲撞防护有限。<span class="badge-basis">R3-4</span></li>` : ""}
+        </ul>
+      </div>
+
+      <div class="section-title">三、防冲撞柱选型结论（国内标准优先）</div>
+      <table class="data-table">
+        <tbody>
+          <tr><th>设计撞击速度</th><td><strong>${bollardRes.vDesign.toFixed(2)} m/s（${bollardRes.vKmh.toFixed(1)} km/h）</strong>，控制因素：${bollardRes.speedLimiter} <span class="badge-basis">v=min(√(v0²+2aS), √(μgR), v_max)</span></td></tr>
+          <tr><th>冲击能量</th><td><strong>${bollardRes.energyKJ.toFixed(1)} kJ</strong>（含 ${cfg.energySafetyFactor}× 余量目标：${bollardRes.targetEnergyKJ.toFixed(1)} kJ） <span class="badge-basis">E=0.5·m·v²</span></td></tr>
+          <tr><th>推荐等级（含 P1）</th><td><strong>${bollardRes.matchedRating.code}</strong>（GA/T 1343: ${bollardRes.matchedRating.gat} | ASTM: ${bollardRes.matchedRating.astm} | IWA 14-1: ${bollardRes.matchedRating.iwa} | PAS 68: ${bollardRes.matchedRating.pas}）| 冲入等级：<strong>${input.penetrationClass}</strong> ${bollardRes.penetrationWarning ? '<span class="badge badge-fail">非P1红警</span>' : '<span class="badge badge-pass">P1 ≤ 1m</span>'}</td></tr>
+          <tr><th>产品规格与数量</th><td><strong>${PRODUCT_LABELS[input.selectedProductType]}</strong>；柱间净距 <strong>${bollardRes.clearGap} m</strong>（国内标准 ≤ ${cfg.bollardMaxGap} m），估算 <strong>${bollardRes.bollardCount} 根</strong>；侧边设置 ≥ ${cfg.pedestrianOffsetMinWidth} m 错位无障碍人行口；两端无缝衔接。${bollardRes.shallowWarning ? '<br><span style="color:var(--warn);font-weight:700">⚠ 浅埋须核对第三方认证基础工况与现场一致（R4-2）</span>' : ''}</td></tr>
+          <tr><th>机电硬性要求</th><td>${bollardRes.normallyUpSpecs.join("；")} <span class="badge-basis">GA/T 1343 / R4-3</span></td></tr>
+        </tbody>
+      </table>
+
+      <div class="section-title">四、车牌识别位置结论</div>
+      <div class="alert alert-info">
+        <strong>识别点布置位置：${spacingRes.lprLocation}</strong>（已在下方平面图中标出） <span class="badge-basis">${spacingRes.lprRuleBasis}</span>
+        <ul style="margin:6px 0 0 18px;padding:0">
+          ${spacingRes.lprRequirements.map(r => `<li>${r}</li>`).join("")}
+        </ul>
+      </div>
+
+      <div class="section-title">五、柱与后方设施间距结论</div>
+      <table class="data-table">
+        <tbody>
+          <tr><th>L1（拦阻安全）</th><td>P(${Number(spacingRes.pVal).toFixed(1)}) + 碎片(${cfg.debrisThrowDist}) + 安全余量(${cfg.safetyMargin}) = <strong>${spacingRes.L1.toFixed(2)} m</strong></td></tr>
+          <tr><th>L2（联锁通行）</th><td>柱后检测区(${cfg.postBollardDetectZone}) + 最长通行车(${spacingRes.veh.maxName} ${spacingRes.veh.maxLen} m) + 停车余量(${cfg.parkingMargin}) = <strong>${spacingRes.L2.toFixed(2)} m</strong></td></tr>
+          <tr><th>L3（土建构造）</th><td>基坑/液压井/管线互不冲突最小构造间距 = <strong>${spacingRes.L3.toFixed(2)} m</strong></td></tr>
+          <tr><th>最终取值与取法</th><td>取法：<strong>${spacingRes.activeMethod === "A" ? "取法 A（容纳一辆车）" : (spacingRes.activeMethod === "B" ? "取法 B（同步动作，不停车）" : "柱线即周界线（R5-10）")}</strong> | 最终拟定 L = <strong>${spacingRes.effectiveL.toFixed(2)} m</strong> | 控制项：<strong>${spacingRes.controllingItem}</strong></td></tr>
+        </tbody>
+      </table>
+
+      <div class="section-title">六、十项校核结论汇总（按优先级排序）</div>
+      <table class="data-table">
+        <thead><tr><th>校核项目</th><th style="width:76px">结论</th><th>详情与整改建议</th></tr></thead>
+        <tbody>
+          ${checkRes.sortedChecks.map(c => `<tr><td><strong>${c.id} · ${c.title.replace(/^\d+\.\s*/, "")}</strong></td><td>${badge(c.status)}</td><td>${c.detail}<br><em>建议：${c.advice}</em></td></tr>`).join("")}
+        </tbody>
+      </table>
+
+      <div class="section-title">七、出入口平面示意图（SVG）</div>
+      <div class="svg-wrap">${buildSvgDiagram(input, cfg, calc)}</div>
+
+      <div class="section-title">八、待现场确认事项与免责声明</div>
+      <div class="grid-2">
+        <div class="alert alert-info" style="margin:0">
+          <div class="alert-title">待现场确认事项</div>
+          <ul style="margin:4px 0 0 18px;padding:0">
+            <li>核查地下管线实际埋深与坐标，确认柱基坑开挖或浅埋施工无冲突。</li>
+            <li>实测最不利助跑路径（含斜穿绿化带/广场）及路口真实转弯半径。</li>
+            <li>核对产品第三方实车撞击认证报告的认证基础工况与现场配筋/混凝土一致。</li>
+            <li>确认消防联动干接点、UPS 后备电源及排水防冻接驳条件。</li>
+          </ul>
+        </div>
+        <div class="alert alert-warn" style="margin:0">
+          <div class="alert-title">免责声明</div>
+          <ol style="margin:4px 0 0 18px;padding:0">
+            <li>本工具结果用于方案阶段，所有默认参数为工程估算值；</li>
+            <li>最终设计须由具备资质的单位做现场车辆动力学和爆炸效应评估；</li>
+            <li>防冲撞产品须提供第三方实车撞击认证报告，并核对认证工况与现场是否一致；</li>
+            <li>标准条款以现行有效版本为准。</li>
+          </ol>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function render() {
+    renderStepper();
+    const calc = computeAll(state.input, state.config);
+    renderLiveSidebar(state.input, calc);
+    const container = document.getElementById("stepContent");
+    let html = "";
+    switch (state.currentStep) {
+      case 1: html = renderStep1(state.input); break;
+      case 2: html = renderStep2(state.input); break;
+      case 3: html = renderStep3(state.input, calc); break;
+      case 4: html = renderStep4(state.input, calc); break;
+      case 5: html = renderStep5(state.input, calc); break;
+      case 6: html = renderStep6(state.input, calc); break;
+      case 7: html = renderFinalOutput(state.input, calc); break;
+    }
+    container.innerHTML = html;
+    bindStepEvents();
+  }
+
+  function bindStepEvents() {
+    const inp = state.input;
+
+    document.querySelectorAll("[data-bind]").forEach(el => {
+      el.addEventListener("change", () => {
+        const key = el.dataset.bind;
+        inp[key] = el.type === "number" ? (el.value === "" ? "" : Number(el.value)) : el.value;
+        render();
+      });
+    });
+
+    document.querySelectorAll("[data-bind-bool]").forEach(el => {
+      el.addEventListener("change", () => { inp[el.dataset.bindBool] = el.checked; render(); });
+    });
+
+    ["allowOuterQueue", "hasFacingRoad", "foundationCondition", "orderAdjustable"].forEach(name => {
+      document.querySelectorAll(`input[name="${name}"]`).forEach(r => {
+        r.addEventListener("change", () => {
+          inp[name] = (name === "foundationCondition") ? r.value : (r.value === "true");
+          render();
+        });
+      });
+    });
+
+    document.querySelectorAll(".fac-cb").forEach(cb => {
+      cb.addEventListener("change", () => {
+        const val = cb.value;
+        if (val === "none") inp.existingFacilities = cb.checked ? ["none"] : [];
+        else {
+          let list = inp.existingFacilities.filter(x => x !== "none" && x !== val);
+          if (cb.checked) list.push(val);
+          inp.existingFacilities = list;
+        }
+        syncFacilityOrder(inp);
+        render();
+      });
+    });
+
+    document.querySelectorAll("[data-move]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.move), dir = Number(btn.dataset.dir), target = idx + dir;
+        if (target >= 0 && target < inp.facilityOrder.length) {
+          const arr = [...inp.facilityOrder];
+          [arr[idx], arr[target]] = [arr[target], arr[idx]];
+          inp.facilityOrder = arr;
+          render();
+        }
+      });
+    });
+
+    // HTML5 拖拽排序
+    document.querySelectorAll("[data-drag-idx]").forEach(card => {
+      card.addEventListener("dragstart", () => { state.dragSrcIdx = Number(card.dataset.dragIdx); });
+      card.addEventListener("dragover", (e) => { e.preventDefault(); card.classList.add("drag-over"); });
+      card.addEventListener("dragleave", () => { card.classList.remove("drag-over"); });
+      card.addEventListener("drop", (e) => {
+        e.preventDefault();
+        card.classList.remove("drag-over");
+        const toIdx = Number(card.dataset.dragIdx);
+        if (state.dragSrcIdx !== null && state.dragSrcIdx !== toIdx) {
+          const arr = [...inp.facilityOrder];
+          const [moved] = arr.splice(state.dragSrcIdx, 1);
+          arr.splice(toIdx, 0, moved);
+          inp.facilityOrder = arr;
+          state.dragSrcIdx = null;
+          render();
+        }
+      });
+    });
+
+    // 设施顺序快捷模板
+    document.querySelectorAll("[data-preset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const p = btn.dataset.preset;
+        if (p === "bollard_fence") { inp.existingFacilities = ["fence_barrier"]; inp.facilityOrder = ["bollard", "fence_barrier"]; }
+        else if (p === "fence_bollard") { inp.existingFacilities = ["fence_barrier"]; inp.facilityOrder = ["fence_barrier", "bollard"]; }
+        else if (p === "triple") { inp.existingFacilities = ["persuasion_barrier", "swing_gate"]; inp.facilityOrder = ["bollard", "persuasion_barrier", "swing_gate"]; }
+        else if (p === "only_bollard") { inp.existingFacilities = ["none"]; inp.facilityOrder = ["bollard"]; }
+        render();
+      });
+    });
+
+    // Step 2
+    document.querySelectorAll(`input[name="riskLevel"]`).forEach(r => {
+      r.addEventListener("change", () => { inp.riskLevel = r.value; render(); });
+    });
+    document.querySelectorAll(".focus-cb").forEach(cb => {
+      cb.addEventListener("change", () => {
+        const set = new Set(inp.protectionFocus);
+        if (cb.checked) set.add(cb.value); else set.delete(cb.value);
+        inp.protectionFocus = Array.from(set);
+        if (cb.value === "vbied" && cb.checked) inp.requireBlast = true;
+        render();
+      });
+    });
+    document.querySelectorAll(".veh-cb").forEach(cb => {
+      cb.addEventListener("change", () => {
+        const set = new Set(inp.passingVehicles);
+        if (cb.checked) set.add(cb.value); else set.delete(cb.value);
+        inp.passingVehicles = Array.from(set);
+        render();
+      });
+    });
+    const threatSel = document.getElementById("threatVehicleSelect");
+    if (threatSel) {
+      threatSel.addEventListener("change", () => {
+        inp.threatVehicle = threatSel.value;
+        inp.threatMass = state.config.threatProfiles[threatSel.value].mass;
+        render();
+      });
+    }
+    document.querySelectorAll(`input[name="requireBlast"]`).forEach(r => {
+      r.addEventListener("change", () => {
+        inp.requireBlast = r.value === "true";
+        if (inp.requireBlast && !inp.protectionFocus.includes("vbied")) inp.protectionFocus.push("vbied");
+        render();
+      });
+    });
+
+    // Step 3
+    ["normalState", "coordinationMode", "barrierFirstTiming"].forEach(name => {
+      document.querySelectorAll(`input[name="${name}"]`).forEach(r => {
+        r.addEventListener("change", () => { inp[name] = r.value; render(); });
+      });
+    });
+
+    // Step 5
+    const spMethodSel = document.getElementById("spacingMethodSelect");
+    if (spMethodSel) {
+      spMethodSel.addEventListener("change", () => {
+        inp.spacingMethod = spMethodSel.value;
+        const calc = computeAll(inp, state.config);
+        inp.plannedSpacingL = Number(calc.spacingRes.recommendedL.toFixed(2));
+        render();
+      });
+    }
+    const fixA = document.getElementById("fixAdoptMethodA");
+    if (fixA) {
+      fixA.addEventListener("click", () => {
+        inp.spacingMethod = "A"; inp.coordinationMode = "interlock";
+        const calc = computeAll(inp, state.config);
+        inp.plannedSpacingL = Number(Math.max(calc.spacingRes.L1, calc.spacingRes.L2, calc.spacingRes.L3).toFixed(2));
+        render();
+      });
+    }
+    const fixB = document.getElementById("fixSwitchMethodB");
+    if (fixB) {
+      fixB.addEventListener("click", () => {
+        inp.spacingMethod = "B"; inp.coordinationMode = "sync";
+        const calc = computeAll(inp, state.config);
+        inp.plannedSpacingL = Number(Math.max(calc.spacingRes.L1, calc.spacingRes.L3).toFixed(2));
+        render();
+      });
+    }
+
+    document.querySelectorAll("[data-rollback]").forEach(btn => {
+      btn.addEventListener("click", () => goToStep(Number(btn.dataset.rollback)));
+    });
+
+    const prevBtn = document.getElementById("prevBtn");
+    if (prevBtn) prevBtn.addEventListener("click", () => goToStep(Math.max(1, state.currentStep - 1)));
+    const nextBtn = document.getElementById("nextBtn");
+    if (nextBtn) nextBtn.addEventListener("click", tryNextStep);
+
+    const exportBtn = document.getElementById("exportMdBtn");
+    if (exportBtn) {
+      exportBtn.addEventListener("click", () => {
+        const calc = computeAll(state.input, state.config);
+        const md = generateMarkdownReport(state.input, state.config, calc);
+        const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `防冲撞柱布局设计结论_${UNIT_LABELS[state.input.unitType]}.md`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+    }
+    const printBtn = document.getElementById("printPdfBtn");
+    if (printBtn) printBtn.addEventListener("click", () => window.print());
+  }
+
+  // =========================================================================
+  // 8. 可编辑参数表弹窗
+  // =========================================================================
+  function renderParamsModal() {
+    const c = state.config;
+    document.getElementById("paramsBody").innerHTML = `
+      <p class="hint" style="margin-top:0">当前默认参数以中国国内标准（GA/T 1343—2016、GB/T 29315—2022、GB 50016）为基准，支持覆盖并即时重算。</p>
+      <div class="section-title">国内核心安防与尺寸标准</div>
+      <div class="grid-2">
+        <div class="field"><label class="field-label">柱间净距上限（m，国内默认 0.8 m）</label><input type="number" step="0.05" data-cfg="bollardMaxGap" value="${c.bollardMaxGap}"></div>
+        <div class="field"><label class="field-label">柱体直径（m，国标 Φ219 = 0.219 m）</label><input type="number" step="0.001" data-cfg="bollardDiameter" value="${c.bollardDiameter}"></div>
+        <div class="field"><label class="field-label">一般风险地上高度（mm）</label><input type="number" step="50" data-cfg="bollardHeightLow" value="${c.bollardHeightLow}"></div>
+        <div class="field"><label class="field-label">较高/高风险地上高度（mm）</label><input type="number" step="50" data-cfg="bollardHeightHigh" value="${c.bollardHeightHigh}"></div>
+        <div class="field"><label class="field-label">错位无障碍人行口最小净宽（m）</label><input type="number" step="0.1" data-cfg="pedestrianOffsetMinWidth" value="${c.pedestrianOffsetMinWidth}"></div>
+        <div class="field"><label class="field-label">紧急快速升起时间（s，默认 1.5 s）</label><input type="number" step="0.1" data-cfg="emergencyRaiseTime" value="${c.emergencyRaiseTime}"></div>
+        <div class="field"><label class="field-label">消防车道最小净宽（m，GB 50016）</label><input type="number" step="0.5" data-cfg="fireLaneMinWidth" value="${c.fireLaneMinWidth}"></div>
+        <div class="field"><label class="field-label">选型能量安全余量系数</label><input type="number" step="0.05" data-cfg="energySafetyFactor" value="${c.energySafetyFactor}"></div>
+      </div>
+
+      <div class="section-title">动力学与威胁车型参数</div>
+      <div class="grid-2">
+        <div class="field"><label class="field-label">干燥路面附着系数 μ_dry</label><input type="number" step="0.05" data-cfg="mu.dry" value="${c.mu.dry}"></div>
+        <div class="field"><label class="field-label">湿滑路面附着系数 μ_wet</label><input type="number" step="0.05" data-cfg="mu.wet" value="${c.mu.wet}"></div>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>威胁车型</th><th>默认质量 (t)</th><th>加速度 a (m/s²)</th><th>最高车速 v_max (m/s)</th></tr></thead>
+        <tbody>
+          ${Object.entries(c.threatProfiles).map(([k, v]) => `
+            <tr>
+              <td>${v.label}</td>
+              <td><input type="number" step="0.1" data-cfg="threatProfiles.${k}.mass" value="${v.mass}"></td>
+              <td><input type="number" step="0.1" data-cfg="threatProfiles.${k}.accel" value="${v.accel}"></td>
+              <td><input type="number" step="0.5" data-cfg="threatProfiles.${k}.vMax" value="${v.vMax}"></td>
+            </tr>`).join("")}
+        </tbody>
+      </table>
+
+      <div class="section-title">识别间距与校核阈值参数</div>
+      <div class="grid-2">
+        <div class="field"><label class="field-label">P1 冲入距离 P (m)</label><input type="number" step="0.1" data-cfg="penetrationP1" value="${c.penetrationP1}"></div>
+        <div class="field"><label class="field-label">碎片前冲距离 (m)</label><input type="number" step="0.1" data-cfg="debrisThrowDist" value="${c.debrisThrowDist}"></div>
+        <div class="field"><label class="field-label">拦阻安全余量 (m)</label><input type="number" step="0.1" data-cfg="safetyMargin" value="${c.safetyMargin}"></div>
+        <div class="field"><label class="field-label">L3 土建构造最小间距 (m)</label><input type="number" step="0.1" data-cfg="civilMinSpacing" value="${c.civilMinSpacing}"></div>
+        <div class="field"><label class="field-label">探测识别 t识别 (s)</label><input type="number" step="0.1" data-cfg="detectTimeId" value="${c.detectTimeId}"></div>
+        <div class="field"><label class="field-label">决策联动 t决策 (s)</label><input type="number" step="0.1" data-cfg="detectTimeDec" value="${c.detectTimeDec}"></div>
+        <div class="field"><label class="field-label">紧急升柱 t升起 (s)</label><input type="number" step="0.1" data-cfg="detectTimeRise" value="${c.detectTimeRise}"></div>
+        <div class="field"><label class="field-label">防爆比例距离 Z (m/kg^1/3)</label><input type="number" step="0.5" data-cfg="blastScaledDistZ" value="${c.blastScaledDistZ}"></div>
+        <div class="field"><label class="field-label">平均核验时间 (min)</label><input type="number" step="0.05" data-cfg="avgVerifyTimeMin" value="${c.avgVerifyTimeMin}"></div>
+        <div class="field"><label class="field-label">平均车头间距 (m)</label><input type="number" step="0.5" data-cfg="avgHeadway" value="${c.avgHeadway}"></div>
+      </div>
+    `;
+  }
+
+  function setByPath(obj, path, val) {
+    const parts = path.split(".");
+    let cur = obj;
+    for (let i = 0; i < parts.length - 1; i++) cur = cur[parts[i]];
+    cur[parts[parts.length - 1]] = val;
+  }
+
+  // =========================================================================
+  // 9. 顶栏事件与离线 JSON 存取
+  // =========================================================================
+  document.getElementById("testCaseSelect").addEventListener("change", (e) => {
+    const key = e.target.value;
+    if (!key || !TEST_CASES[key]) return;
+    state.input = deepClone(TEST_CASES[key].data);
+    syncFacilityOrder(state.input);
+    state.maxReachedStep = 7;
+    state.currentStep = 7;
+    showBanner([], [`已加载「${TEST_CASES[key].name}」并直达工程定稿页，可点击上方步骤标签回看每一步。`]);
+    render();
+  });
+
+  document.getElementById("saveJsonBtn").addEventListener("click", () => {
+    const payload = JSON.stringify({ input: state.input, config: state.config }, null, 2);
+    const blob = new Blob([payload], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `防冲撞柱设计方案_${UNIT_LABELS[state.input.unitType]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById("loadJsonBtn").addEventListener("click", () => {
+    document.getElementById("loadJsonInput").click();
+  });
+
+  document.getElementById("loadJsonInput").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        if (parsed.input) state.input = Object.assign(createEmptyInput(), parsed.input);
+        if (parsed.config) state.config = Object.assign(deepClone(DEFAULT_CONFIG), parsed.config);
+        syncFacilityOrder(state.input);
+        state.maxReachedStep = 7;
+        state.currentStep = 7;
+        showBanner([], [`已成功载入本地方案文件「${file.name}」。`]);
+        render();
+      } catch (err) {
+        showBanner(["载入方案失败：文件不是有效的 JSON 格式。"], []);
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    state.input = createEmptyInput();
+    state.config = deepClone(DEFAULT_CONFIG);
+    state.currentStep = 1;
+    state.maxReachedStep = 1;
+    document.getElementById("testCaseSelect").value = "";
+    showBanner([], []);
+    render();
+  });
+
+  const paramsModal = document.getElementById("paramsModal");
+  document.getElementById("openParamsBtn").addEventListener("click", () => { renderParamsModal(); paramsModal.classList.add("open"); });
+  document.getElementById("closeParamsBtn").addEventListener("click", () => paramsModal.classList.remove("open"));
+  document.getElementById("resetParamsBtn").addEventListener("click", () => { state.config = deepClone(DEFAULT_CONFIG); renderParamsModal(); render(); });
+  document.getElementById("saveParamsBtn").addEventListener("click", () => {
+    document.querySelectorAll("[data-cfg]").forEach(el => {
+      const val = Number(el.value);
+      if (!isNaN(val)) setByPath(state.config, el.dataset.cfg, val);
+    });
+    paramsModal.classList.remove("open");
+    render();
+  });
+
+  const guideModal = document.getElementById("guideModal");
+  document.getElementById("openGuideBtn").addEventListener("click", () => guideModal.classList.add("open"));
+  document.getElementById("closeGuideBtn").addEventListener("click", () => guideModal.classList.remove("open"));
+  document.getElementById("okGuideBtn").addEventListener("click", () => guideModal.classList.remove("open"));
+
+  window.__BOLLARD_ENGINE__ = {
+    DEFAULT_CONFIG, TEST_CASES, computeAll, validateStep, buildSvgDiagram, generateMarkdownReport
+  };
+
+  render();
+})();
+</script>
+</body>
+</html>
